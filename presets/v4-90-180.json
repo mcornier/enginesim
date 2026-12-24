@@ -14,7 +14,7 @@
    "https://en.wikipedia.org/wiki/Big_bang_engine",
    "https://vfrworld.com/posts/336470/"
   ],
-  "notes": "Recoupé par recherche web : 70 x 48,6, vilebrequin 180°, intervalles 180-270-180-90. Non recoupé (connaissance générale, à vérifier) ou estimé : puissance/couple (74 kW/10000, 75 Nm/8500), carburateurs 34 mm et gicleurs, ordre 1-3-2-4 et numérotation, bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie."
+  "notes": "Recoupé par recherche web : 70 x 48,6, vilebrequin 180°, intervalles 180-270-180-90. Non recoupé (connaissance générale, à vérifier) ou estimé : puissance/couple (74 kW/10000, 75 Nm/8500), carburateurs 34 mm et gicleurs, ordre 1-3-2-4 et numérotation, bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie. Calages de distribution, longueurs, diamètres d'admission et d'échappement, volumes, levées, débit de soupape et frottement ajustés sur les performances publiées (voir docs/CALIBRATION.md) : plausibles, non mesurés."
  },
  "ignition_kind": "spark",
  "bore_mm": 70,

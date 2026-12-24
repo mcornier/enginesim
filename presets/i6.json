@@ -13,7 +13,7 @@
    "https://en.wikipedia.org/wiki/BMW_S54",
    "https://www.fcpeuro.com/blog/the-definitive-guide-to-the-bmw-s54-engine-common-faults-tech-specs-upgrades"
   ],
-  "notes": "Recoupé par recherche web : 87 x 91, 3246 cm3, double VANOS, ~252 kW à 7900, couple 355-365 Nm à 4900. Non recoupé (connaissance générale, à vérifier) ou estimé : RV 11,5, ordre 1-5-3-6-2-4, lois de déphasage VANOS, bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie."
+  "notes": "Recoupé par recherche web : 87 x 91, 3246 cm3, double VANOS, ~252 kW à 7900, couple 355-365 Nm à 4900. Non recoupé (connaissance générale, à vérifier) ou estimé : RV 11,5, ordre 1-5-3-6-2-4, lois de déphasage VANOS, bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie. Calages de distribution, débit de soupape et frottement ajustés sur les performances publiées (voir docs/CALIBRATION.md) : plausibles, non mesurés."
  },
  "ignition_kind": "spark",
  "bore_mm": 87,

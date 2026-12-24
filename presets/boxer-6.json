@@ -14,7 +14,7 @@
    "https://newsroom.porsche.com/pdf/6d88d54c-007c-4f7f-b374-7520db07a095",
    "https://en.wikipedia.org/wiki/Porsche_964"
   ],
-  "notes": "Recoupé par recherche web : 3,6 l, RV 11,3, ~184 kW à 6100, 310 Nm à 4800. Non recoupé (connaissance générale, à vérifier) ou estimé : 100 x 76,4, bielle 127, soupapes 49/42,5, ordre 1-6-2-4-3-5, double allumage non modélisé, bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie. Ordre des cylindres dans la configuration = position le long du vilebrequin : numéros constructeur 1-4-2-5-3-6."
+  "notes": "Recoupé par recherche web : 3,6 l, RV 11,3, ~184 kW à 6100, 310 Nm à 4800. Non recoupé (connaissance générale, à vérifier) ou estimé : 100 x 76,4, bielle 127, soupapes 49/42,5, ordre 1-6-2-4-3-5, double allumage non modélisé, bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie. Ordre des cylindres dans la configuration = position le long du vilebrequin : numéros constructeur 1-4-2-5-3-6. Calages de distribution, longueurs, diamètres d'admission et d'échappement, volumes, levées, débit de soupape et frottement ajustés sur les performances publiées (voir docs/CALIBRATION.md) : plausibles, non mesurés."
  },
  "ignition_kind": "spark",
  "bore_mm": 100,

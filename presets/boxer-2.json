@@ -14,7 +14,7 @@
    "https://www.ultimatespecs.com/motorcycles-specs/bmw/bmw-r-nine-t-2014",
    "https://en.wikipedia.org/wiki/BMW_R_nineT"
   ],
-  "notes": "Recoupé par recherche web : 101 x 73, RV 12, 81 kW à 7750, papillons 50 mm ; couple 116 Nm à 6000 selon bikez/moto-data. Non recoupé (connaissance générale, à vérifier) ou estimé : couple retenu 119 Nm, bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie."
+  "notes": "Recoupé par recherche web : 101 x 73, RV 12, 81 kW à 7750, papillons 50 mm ; couple 116 Nm à 6000 selon bikez/moto-data. Non recoupé (connaissance générale, à vérifier) ou estimé : couple retenu 119 Nm, bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie. Calages de distribution, longueurs, diamètres d'admission et d'échappement, volumes, levées, débit de soupape et frottement ajustés sur les performances publiées (voir docs/CALIBRATION.md) : plausibles, non mesurés."
  },
  "ignition_kind": "spark",
  "bore_mm": 101,

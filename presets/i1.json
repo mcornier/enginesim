@@ -14,7 +14,7 @@
    "https://www.totalmotorcycle.com/motorcycles/2016/2016-KTM-690-Duke",
    "https://en.wikipedia.org/wiki/KTM_690_Duke"
   ],
-  "notes": "Recoupé par recherche web : alésage 105, course 80, RV 12,7, puissance ~55 kW (54-56 selon source), couple ~74-75 Nm. Non recoupé (connaissance générale, à vérifier) ou estimé : régimes de puissance/couple, bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie."
+  "notes": "Recoupé par recherche web : alésage 105, course 80, RV 12,7, puissance ~55 kW (54-56 selon source), couple ~74-75 Nm. Non recoupé (connaissance générale, à vérifier) ou estimé : régimes de puissance/couple, bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie. Calages de distribution, longueurs, diamètres d'admission et d'échappement, volumes, levées, débit de soupape et frottement ajustés sur les performances publiées (voir docs/CALIBRATION.md) : plausibles, non mesurés."
  },
  "ignition_kind": "spark",
  "bore_mm": 105,

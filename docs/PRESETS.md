@@ -42,6 +42,12 @@ distribution (sauf LS3), les cartographies, le volant et l'inertie sont des vale
 | boxer-4 | Subaru EJ253 2.5 atmosphérique (2009-2014) | 99.5 x 79 | 2457 | 123 @ 5600 | 229 @ 4000 | C |
 | boxer-6 | Porsche M64/01 (911 964 Carrera, 1989-1993) | 100 x 76.4 | 3600 | 184 @ 6100 | 310 @ 4800 | C |
 
+## Calibration
+
+Les grandeurs estimées des 26 presets d'origine ont été ajustées sur le couple et la puissance publiés : tableau, causes et
+limites dans `docs/CALIBRATION.md`. Les angles de distribution sont donnés à `ref_lift_mm` (1 mm ; LS3 : 2,16 mm, soit 0,050" au
+poussoir), et non au siège. V12 90° : injecteurs portés à 400 cm3/min ; KTM 690 : double allumage.
+
 ## Conventions
 
 - `firing = (360 - crank_offset + angle banc) mod 720` ; le cylindre constructeur 1 allume à 0°.
@@ -66,7 +72,7 @@ distribution (sauf LS3), les cartographies, le volant et l'inertie sont des vale
 
 ### i1
 
-Recoupé par recherche web : alésage 105, course 80, RV 12,7, puissance ~55 kW (54-56 selon source), couple ~74-75 Nm. Non recoupé (connaissance générale, à vérifier) ou estimé : régimes de puissance/couple, bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie.
+Recoupé par recherche web : alésage 105, course 80, RV 12,7, puissance ~55 kW (54-56 selon source), couple ~74-75 Nm. Non recoupé (connaissance générale, à vérifier) ou estimé : régimes de puissance/couple, bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie. Calages de distribution, longueurs, diamètres d'admission et d'échappement, volumes, levées, débit de soupape et frottement ajustés sur les performances publiées (voir docs/CALIBRATION.md) : plausibles, non mesurés.
 
 - <https://www.motorcyclespecs.co.za/model/ktm/ktm_690_duke%20%2016.htm>
 - <https://www.totalmotorcycle.com/motorcycles/2016/2016-KTM-690-Duke>
@@ -74,84 +80,84 @@ Recoupé par recherche web : alésage 105, course 80, RV 12,7, puissance ~55 kW 
 
 ### i2-360
 
-Recoupé par recherche web : 90 x 68, RV 9,2, vilebrequin 360°, 67 PS à 7200 tr/min et 71 Nm à 6000 (essai 2007), carburateurs Keihin CVK 36 (vendeurs de kits). Non recoupé (connaissance générale, à vérifier) ou estimé : gicleurs (principal 1,25 mm, ralenti 0,42 mm : valeurs usuelles), bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie.
+Recoupé par recherche web : 90 x 68, RV 9,2, vilebrequin 360°, 67 PS à 7200 tr/min et 71 Nm à 6000 (essai 2007), carburateurs Keihin CVK 36 (vendeurs de kits). Non recoupé (connaissance générale, à vérifier) ou estimé : gicleurs (principal 1,25 mm, ralenti 0,42 mm : valeurs usuelles), bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie. Calages de distribution, longueurs, diamètres d'admission et d'échappement, volumes, levées, débit de soupape et frottement ajustés sur les performances publiées (voir docs/CALIBRATION.md) : plausibles, non mesurés.
 
 - <https://www.bikesales.com.au/editorial/details/triumph-bonneville-865-14166/>
 - <https://www.triumphmotorcycles.co.uk/motorcycles/classic/bonneville-t100/specification>
 
 ### i2-180
 
-Recoupé par recherche web : 83 x 60, RV 11,3, papillons 38 mm. Non recoupé (connaissance générale, à vérifier) ou estimé : puissance/couple (53 kW/8500, 64 Nm/7000), bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie.
+Recoupé par recherche web : 83 x 60, RV 11,3, papillons 38 mm. Non recoupé (connaissance générale, à vérifier) ou estimé : puissance/couple (53 kW/8500, 64 Nm/7000), bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie. Calages de distribution, longueurs, diamètres d'admission et d'échappement, volumes, levées, débit de soupape et frottement ajustés sur les performances publiées (voir docs/CALIBRATION.md) : plausibles, non mesurés.
 
 - <https://www.motorcyclespecs.co.za/model/kawasaki/kawasaki_er-6%2011.htm>
 - <https://www.ultimatespecs.com/motorcycles-specs/kawasaki/kawasaki-er-6n-2007>
 
 ### i2-270
 
-Recoupé par recherche web : 80 x 68,6, RV 11,5, 55 kW à 9000, couple 67-68 Nm à 6500. Non recoupé (connaissance générale, à vérifier) ou estimé : vilebrequin 270° (connu), bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie.
+Recoupé par recherche web : 80 x 68,6, RV 11,5, 55 kW à 9000, couple 67-68 Nm à 6500. Non recoupé (connaissance générale, à vérifier) ou estimé : vilebrequin 270° (connu), bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie. Calages de distribution, longueurs, diamètres d'admission et d'échappement, volumes, levées, débit de soupape et frottement ajustés sur les performances publiées (voir docs/CALIBRATION.md) : plausibles, non mesurés.
 
 - <https://cdn2.yamaha-motor.eu/prod/product-assets/2024/MT07A/Factsheets/2024-MT07A_en.pdf>
 - <https://yamahamotorsports.com/models/mt-07/specs>
 
 ### i3
 
-Recoupé par recherche web : 78 x 59,1, RV 11,5 (génération 847). Non recoupé (connaissance générale, à vérifier) ou estimé : puissance 84,6 kW/10000 et couple 87,5 Nm/8500, ordre 1-2-3, bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie.
+Recoupé par recherche web : 78 x 59,1, RV 11,5 (génération 847). Non recoupé (connaissance générale, à vérifier) ou estimé : puissance 84,6 kW/10000 et couple 87,5 Nm/8500, ordre 1-2-3, bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie. Calages de distribution, longueurs, diamètres d'admission et d'échappement, volumes, levées, débit de soupape et frottement ajustés sur les performances publiées (voir docs/CALIBRATION.md) : plausibles, non mesurés.
 
 - <https://cdn2.yamaha-motor.eu/prod/product-assets/2022/MT09/Factsheets/2022-MT09_en.pdf>
 - <https://yamahamotorsports.com/models/mt-09/specs>
 
 ### i4
 
-Recoupé par recherche web : 73,4 x 59, RV 12,5, soupapes titane, ~131 kW à 11000, couple 118-121 Nm à 9000. Non recoupé (connaissance générale, à vérifier) ou estimé : ordre 1-2-4-3, bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie.
+Recoupé par recherche web : 73,4 x 59, RV 12,5, soupapes titane, ~131 kW à 11000, couple 118-121 Nm à 9000. Non recoupé (connaissance générale, à vérifier) ou estimé : ordre 1-2-4-3, bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie. Calages de distribution, longueurs, diamètres d'admission et d'échappement, volumes, levées, débit de soupape et frottement ajustés sur les performances publiées (voir docs/CALIBRATION.md) : plausibles, non mesurés.
 
 - <https://suzukicycles.org/GSX-R-series/GSX-R1000b.shtml>
 - <https://motorcyclespecs.co.za/model/suzu/suzuki_gsxr1000%2005.htm>
 
 ### i4-cp
 
-Recoupé par recherche web : 78 x 52,2, RV 12,7, 133,9 kW à 12500, 115,5 Nm à 10000, vilebrequin crossplane. Non recoupé (connaissance générale, à vérifier) ou estimé : bielles titane, ordre 1-3-2-4 (270-180-90-180), admission à longueur variable YCC-I non modélisée (longueur moyenne), bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie.
+Recoupé par recherche web : 78 x 52,2, RV 12,7, 133,9 kW à 12500, 115,5 Nm à 10000, vilebrequin crossplane. Non recoupé (connaissance générale, à vérifier) ou estimé : bielles titane, ordre 1-3-2-4 (270-180-90-180), admission à longueur variable YCC-I non modélisée (longueur moyenne), bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie. Calages de distribution, longueurs, diamètres d'admission et d'échappement, volumes, levées, débit de soupape et frottement ajustés sur les performances publiées (voir docs/CALIBRATION.md) : plausibles, non mesurés.
 
 - <https://global.yamaha-motor.com/news/2008/0909/yzf-r1.html>
 - <https://en.wikipedia.org/wiki/Yamaha_YZF-R1>
 
 ### i5
 
-Recoupé par recherche web : 82,5 x 86,4, 20 soupapes, 125 kW à 6000 (RV donné entre 10,0 et 10,5 selon source ; couple 213-220 Nm). Non recoupé (connaissance générale, à vérifier) ou estimé : ordre 1-2-4-5-3, bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie.
+Recoupé par recherche web : 82,5 x 86,4, 20 soupapes, 125 kW à 6000 (RV donné entre 10,0 et 10,5 selon source ; couple 213-220 Nm). Non recoupé (connaissance générale, à vérifier) ou estimé : ordre 1-2-4-5-3, bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie. Calages de distribution, longueurs, diamètres d'admission et d'échappement, volumes, levées, débit de soupape et frottement ajustés sur les performances publiées (voir docs/CALIBRATION.md) : plausibles, non mesurés.
 
 - <https://www.autohints.com/audi-7a-23l-167hp-inline-5-cylinder-engine-396>
 - <https://audi.humanspeakers.com/engines.htm>
 
 ### i6
 
-Recoupé par recherche web : 87 x 91, 3246 cm3, double VANOS, ~252 kW à 7900, couple 355-365 Nm à 4900. Non recoupé (connaissance générale, à vérifier) ou estimé : RV 11,5, ordre 1-5-3-6-2-4, lois de déphasage VANOS, bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie.
+Recoupé par recherche web : 87 x 91, 3246 cm3, double VANOS, ~252 kW à 7900, couple 355-365 Nm à 4900. Non recoupé (connaissance générale, à vérifier) ou estimé : RV 11,5, ordre 1-5-3-6-2-4, lois de déphasage VANOS, bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie. Calages de distribution, débit de soupape et frottement ajustés sur les performances publiées (voir docs/CALIBRATION.md) : plausibles, non mesurés.
 
 - <https://en.wikipedia.org/wiki/BMW_S54>
 - <https://www.fcpeuro.com/blog/the-definitive-guide-to-the-bmw-s54-engine-common-faults-tech-specs-upgrades>
 
 ### v2-90
 
-Recoupé par recherche web : 104 x 64,7, soupapes 42/34, 119 kW à 9750, couple 122-123 Nm à 8000. Non recoupé (connaissance générale, à vérifier) ou estimé : bielle 124, RV 12,5, titane, intervalles 450/270 (maneton commun), bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie.
+Recoupé par recherche web : 104 x 64,7, soupapes 42/34, 119 kW à 9750, couple 122-123 Nm à 8000. Non recoupé (connaissance générale, à vérifier) ou estimé : bielle 124, RV 12,5, titane, intervalles 450/270 (maneton commun), bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie. Calages de distribution, longueurs, diamètres d'admission et d'échappement, volumes, levées, débit de soupape et frottement ajustés sur les performances publiées (voir docs/CALIBRATION.md) : plausibles, non mesurés.
 
 - <https://en.wikipedia.org/wiki/Ducati_1098>
 - <https://motorcyclespecs.co.za/model/ducati/ducati_1098%2007.htm>
 
 ### v2-75
 
-Recoupé par recherche web : 108 x 71, RV 13,2 (2014-2016 ; 13,6 ensuite), soupape d'admission titane (39 g), 130-132 kW, 140-144 Nm. Non recoupé (connaissance générale, à vérifier) ou estimé : régimes 8870 et 6500, maneton commun (intervalles 285/435), bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie.
+Recoupé par recherche web : 108 x 71, RV 13,2 (2014-2016 ; 13,6 ensuite), soupape d'admission titane (39 g), 130-132 kW, 140-144 Nm. Non recoupé (connaissance générale, à vérifier) ou estimé : régimes 8870 et 6500, maneton commun (intervalles 285/435), bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie. Calages de distribution, longueurs, diamètres d'admission et d'échappement, volumes, levées, débit de soupape et frottement ajustés sur les performances publiées (voir docs/CALIBRATION.md) : plausibles, non mesurés.
 
 - <https://en.wikipedia.org/wiki/KTM_1290_Super_Duke_R>
 - <https://www.ktm.com/en-au/models/naked-bike/2023-ktm-1290-superduker/technical-specifications.html>
 
 ### v4-90-360
 
-Recoupé par recherche web : 70 x 48,6, RV 11,0, vilebrequin 360°, bielles et soupapes titane, 82 kW à 11000. Non recoupé (connaissance générale, à vérifier) ou estimé : couple (75 Nm/9500, non publié dans les sources consultées), carburateurs 35,5 mm et gicleurs, numérotation des cylindres, bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie.
+Recoupé par recherche web : 70 x 48,6, RV 11,0, vilebrequin 360°, bielles et soupapes titane, 82 kW à 11000. Non recoupé (connaissance générale, à vérifier) ou estimé : couple (75 Nm/9500, non publié dans les sources consultées), carburateurs 35,5 mm et gicleurs, numérotation des cylindres, bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie. Calages de distribution, longueurs, diamètres d'admission et d'échappement, volumes, levées, débit de soupape et frottement ajustés sur les performances publiées (voir docs/CALIBRATION.md) : plausibles, non mesurés.
 
 - <https://www.ultimatespecs.com/motorcycles-specs/honda/honda-vfr-750-r-rc-30-1991>
 - <https://en.wikipedia.org/wiki/Honda_VFR750R>
 
 ### v4-90-180
 
-Recoupé par recherche web : 70 x 48,6, vilebrequin 180°, intervalles 180-270-180-90. Non recoupé (connaissance générale, à vérifier) ou estimé : puissance/couple (74 kW/10000, 75 Nm/8500), carburateurs 34 mm et gicleurs, ordre 1-3-2-4 et numérotation, bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie.
+Recoupé par recherche web : 70 x 48,6, vilebrequin 180°, intervalles 180-270-180-90. Non recoupé (connaissance générale, à vérifier) ou estimé : puissance/couple (74 kW/10000, 75 Nm/8500), carburateurs 34 mm et gicleurs, ordre 1-3-2-4 et numérotation, bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie. Calages de distribution, longueurs, diamètres d'admission et d'échappement, volumes, levées, débit de soupape et frottement ajustés sur les performances publiées (voir docs/CALIBRATION.md) : plausibles, non mesurés.
 
 - <https://wikipedia.com/wiki/VFR750F>
 - <https://en.wikipedia.org/wiki/Big_bang_engine>
@@ -159,7 +165,7 @@ Recoupé par recherche web : 70 x 48,6, vilebrequin 180°, intervalles 180-270-1
 
 ### v6-90
 
-Recoupé par recherche web : 88 x 73, 2664 cm3, RV 8,65, carburateur Solex, 96 kW (131 PS) à 5500, 203 Nm à 2500. Non recoupé (connaissance générale, à vérifier) ou estimé : ordre 1-6-3-5-2-4 (90/150), 2 soupapes par cylindre, venturi et gicleurs ÉQUIVALENTS (un seul corps représentant le montage Solex), bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie. Ordre des cylindres dans la configuration = position le long du vilebrequin : numéros constructeur 1-4-2-5-3-6.
+Recoupé par recherche web : 88 x 73, 2664 cm3, RV 8,65, carburateur Solex, 96 kW (131 PS) à 5500, 203 Nm à 2500. Non recoupé (connaissance générale, à vérifier) ou estimé : ordre 1-6-3-5-2-4 (90/150), 2 soupapes par cylindre, venturi et gicleurs ÉQUIVALENTS (un seul corps représentant le montage Solex), bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie. Ordre des cylindres dans la configuration = position le long du vilebrequin : numéros constructeur 1-4-2-5-3-6. Calages de distribution, longueurs, diamètres d'admission et d'échappement, volumes, levées, débit de soupape et frottement ajustés sur les performances publiées (voir docs/CALIBRATION.md) : plausibles, non mesurés.
 
 - <https://zeperfs.com/en/fiche2844-renault-30-ts.htm>
 - <https://www.ultimatespecs.com/car-specs/Renault/M1056/30>
@@ -167,7 +173,7 @@ Recoupé par recherche web : 88 x 73, 2664 cm3, RV 8,65, carburateur Solex, 96 k
 
 ### v6-60
 
-Recoupé par recherche web : 93 x 72,6, RV 10, 4 soupapes, ~166 kW et 275 Nm à 5000 (166). Non recoupé (connaissance générale, à vérifier) ou estimé : ordre 1-4-2-5-3-6, manetons décalés 60°, bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie. Ordre des cylindres dans la configuration = position le long du vilebrequin : numéros constructeur 1-4-2-5-3-6.
+Recoupé par recherche web : 93 x 72,6, RV 10, 4 soupapes, ~166 kW et 275 Nm à 5000 (166). Non recoupé (connaissance générale, à vérifier) ou estimé : ordre 1-4-2-5-3-6, manetons décalés 60°, bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie. Ordre des cylindres dans la configuration = position le long du vilebrequin : numéros constructeur 1-4-2-5-3-6. Calages de distribution, longueurs, diamètres d'admission et d'échappement, volumes, levées, débit de soupape et frottement ajustés sur les performances publiées (voir docs/CALIBRATION.md) : plausibles, non mesurés.
 
 - <https://uniquecarsandparts.com.au/specifications/alfa_romeo/1998_alfa_romeo_166_3.0_v6_24v>
 - <https://www.auto-data.net/en/compare?carId1=1253>
@@ -175,28 +181,28 @@ Recoupé par recherche web : 93 x 72,6, RV 10, 4 soupapes, ~166 kW et 275 Nm à 
 
 ### v8-90-cp
 
-Recoupé par recherche web : 103,25 x 92, RV 10,7, arbre à cames 204°/211° à 0,050", levées 14,0/13,3, angle entre lobes 116-117°, ~320 kW / 575 Nm. Non recoupé (connaissance générale, à vérifier) ou estimé : bielle 154,9, soupapes 55/40,4, ordre 1-8-7-2-6-5-4-3, position exacte de l'arbre à cames (AOA négatif = ouverture après PMH à 1,27 mm), bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie.
+Recoupé par recherche web : 103,25 x 92, RV 10,7, arbre à cames 204°/211° à 0,050", levées 14,0/13,3, angle entre lobes 116-117°, ~320 kW / 575 Nm. Non recoupé (connaissance générale, à vérifier) ou estimé : bielle 154,9, soupapes 55/40,4, ordre 1-8-7-2-6-5-4-3, position exacte de l'arbre à cames (AOA négatif = ouverture après PMH à 1,27 mm), bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie. Calages de distribution, longueurs, diamètres d'admission et d'échappement, volumes, levées, débit de soupape et frottement ajustés sur les performances publiées (voir docs/CALIBRATION.md) : plausibles, non mesurés.
 
 - <https://www.chevrolet.com/performance/powertrain/engines/engine-redesign-2017/ls3>
 - <https://www.enginetechcatalog.com/Images/Downloadfile/LS-Catalog-2015-Lo-Res.pdf>
 
 ### v8-90-fp
 
-Recoupé par recherche web : 94 x 81, RV 12,5, vilebrequin plat, injection directe, 425 kW à 9000, 540 Nm à 6000. Non recoupé (connaissance générale, à vérifier) ou estimé : ordre 1-5-3-7-4-8-2-6, lois de calage variable, bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie. Ordre des cylindres dans la configuration = position le long du vilebrequin : numéros constructeur 1-5-2-6-3-7-4-8.
+Recoupé par recherche web : 94 x 81, RV 12,5, vilebrequin plat, injection directe, 425 kW à 9000, 540 Nm à 6000. Non recoupé (connaissance générale, à vérifier) ou estimé : ordre 1-5-3-7-4-8-2-6, lois de calage variable, bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie. Ordre des cylindres dans la configuration = position le long du vilebrequin : numéros constructeur 1-5-2-6-3-7-4-8. Calages de distribution, longueurs, diamètres d'admission et d'échappement, volumes, levées, débit de soupape et frottement ajustés sur les performances publiées (voir docs/CALIBRATION.md) : plausibles, non mesurés.
 
 - <https://www.encycarpedia.com/ferrari/09-458-italia-coupe>
 - <https://en.wikipedia.org/wiki/Ferrari_F136_engine>
 
 ### v10-90
 
-Recoupé par recherche web : 82,5 x 92,8, manetons décalés de 18°, 368 kW, 510 Nm à 4500, RV 11,0 (11,5 selon une source). Non recoupé (connaissance générale, à vérifier) ou estimé : ordre 1-6-5-10-2-7-3-8-4-9, lois de calage variable, bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie. Ordre des cylindres dans la configuration = position le long du vilebrequin : numéros constructeur 1-6-2-7-3-8-4-9-5-10.
+Recoupé par recherche web : 82,5 x 92,8, manetons décalés de 18°, 368 kW, 510 Nm à 4500, RV 11,0 (11,5 selon une source). Non recoupé (connaissance générale, à vérifier) ou estimé : ordre 1-6-5-10-2-7-3-8-4-9, lois de calage variable, bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie. Ordre des cylindres dans la configuration = position le long du vilebrequin : numéros constructeur 1-6-2-7-3-8-4-9-5-10. Calages de distribution, longueurs, diamètres d'admission et d'échappement, volumes, levées, débit de soupape et frottement ajustés sur les performances publiées (voir docs/CALIBRATION.md) : plausibles, non mesurés.
 
 - <https://en.wikipedia.org/wiki/Lamborghini_V10>
 - <https://www.ultimatespecs.com/car-specs/Lamborghini/160079/Lamborghini-Gallardo-50-V10.html>
 
 ### v12-60
 
-Recoupé par recherche web : 86 x 87, 6064 cm3, 461 kW à 7400-7500, 650 Nm à 5600, RV 11,0 (10,5 dans le dossier de presse McLaren). Non recoupé (connaissance générale, à vérifier) ou estimé : ordre 1-7-5-11-3-9-6-12-2-8-4-10, VANOS, bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie. Ordre des cylindres dans la configuration = position le long du vilebrequin : numéros constructeur 1-7-2-8-3-9-4-10-5-11-6-12.
+Recoupé par recherche web : 86 x 87, 6064 cm3, 461 kW à 7400-7500, 650 Nm à 5600, RV 11,0 (10,5 dans le dossier de presse McLaren). Non recoupé (connaissance générale, à vérifier) ou estimé : ordre 1-7-5-11-3-9-6-12-2-8-4-10, VANOS, bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie. Ordre des cylindres dans la configuration = position le long du vilebrequin : numéros constructeur 1-7-2-8-3-9-4-10-5-11-6-12. Calages de distribution, longueurs, diamètres d'admission et d'échappement, volumes, levées, débit de soupape et frottement ajustés sur les performances publiées (voir docs/CALIBRATION.md) : plausibles, non mesurés.
 
 - <https://www.bmw-m.com/en/topics/magazine-article-pool/bmw-m-engines.html>
 - <https://www.auto-data.net/en/compare?carId1=11835>
@@ -204,14 +210,14 @@ Recoupé par recherche web : 86 x 87, 6064 cm3, 461 kW à 7400-7500, 650 Nm à 5
 
 ### v12-90
 
-Recoupé par recherche web : V12 à 90°, 78 x 52,2, 4 soupapes, plus de 420 ch (313 kW) à 11500 (version 1967). Non recoupé (connaissance générale, à vérifier) ou estimé : RV 10,5 (tableau Honda cité en extrait), couple (275 Nm/9500), ordre d'allumage et vilebrequin (manetons communs type 6 en ligne, d'où 90/30), injection (débits), prise de force centrale non modélisée, bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie. Ordre des cylindres dans la configuration = position le long du vilebrequin : numéros constructeur 1-7-2-8-3-9-4-10-5-11-6-12.
+Recoupé par recherche web : V12 à 90°, 78 x 52,2, 4 soupapes, plus de 420 ch (313 kW) à 11500 (version 1967). Non recoupé (connaissance générale, à vérifier) ou estimé : RV 10,5 (tableau Honda cité en extrait), couple (275 Nm/9500), ordre d'allumage et vilebrequin (manetons communs type 6 en ligne, d'où 90/30), injection (débits), prise de force centrale non modélisée, bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie. Ordre des cylindres dans la configuration = position le long du vilebrequin : numéros constructeur 1-7-2-8-3-9-4-10-5-11-6-12. Calages de distribution, longueurs, diamètres d'admission et d'échappement, volumes, levées, débit de soupape et frottement ajustés sur les performances publiées (voir docs/CALIBRATION.md) : plausibles, non mesurés.
 
 - <https://global.honda/en/POWEREDbyHONDA/1967_ra273e/>
 - <https://global.honda/en/F1/machine/1966_HondaRA273/>
 
 ### v12-180
 
-Recoupé par recherche web : 82 x 78, 4943 cm3, 287 kW (390 PS) à 6300, couple 480-490 Nm à 4500, RV 9,2-9,3. Non recoupé (connaissance générale, à vérifier) ou estimé : ordre 1-9-5-12-3-8-6-10-2-7-4-11, injection réelle K-Jetronic représentée par une injection indirecte, bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie. Ordre des cylindres dans la configuration = position le long du vilebrequin : numéros constructeur 1-7-2-8-3-9-4-10-5-11-6-12.
+Recoupé par recherche web : 82 x 78, 4943 cm3, 287 kW (390 PS) à 6300, couple 480-490 Nm à 4500, RV 9,2-9,3. Non recoupé (connaissance générale, à vérifier) ou estimé : ordre 1-9-5-12-3-8-6-10-2-7-4-11, injection réelle K-Jetronic représentée par une injection indirecte, bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie. Ordre des cylindres dans la configuration = position le long du vilebrequin : numéros constructeur 1-7-2-8-3-9-4-10-5-11-6-12. Calages de distribution, longueurs, diamètres d'admission et d'échappement, volumes, levées, débit de soupape et frottement ajustés sur les performances publiées (voir docs/CALIBRATION.md) : plausibles, non mesurés.
 
 - <https://www.ferrari.com/en-GB/auto/testarossa>
 - <https://www.ultimatespecs.com/car-specs/Ferrari/131838/Ferrari-Testarossa-Europe-market.html>
@@ -219,7 +225,7 @@ Recoupé par recherche web : 82 x 78, 4943 cm3, 287 kW (390 PS) à 6300, couple 
 
 ### v16-90
 
-Recoupé par recherche web : 86 x 64,5, 5995 cm3, V16 à 90°, RV 9,3, ~397 kW (540 bhp) à 8000, ~542 Nm à 6000. Non recoupé (connaissance générale, à vérifier) ou estimé : vilebrequins plats type Lamborghini Urraco et déphasage de 45° entre les deux demi-blocs (allumage régulier, NON documenté), prise de mouvement centrale non modélisée, bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie. Ordre des cylindres dans la configuration = position le long du vilebrequin : numéros constructeur 1-9-2-10-3-11-4-12-5-13-6-14-7-15-8-16.
+Recoupé par recherche web : 86 x 64,5, 5995 cm3, V16 à 90°, RV 9,3, ~397 kW (540 bhp) à 8000, ~542 Nm à 6000. Non recoupé (connaissance générale, à vérifier) ou estimé : vilebrequins plats type Lamborghini Urraco et déphasage de 45° entre les deux demi-blocs (allumage régulier, NON documenté), prise de mouvement centrale non modélisée, bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie. Ordre des cylindres dans la configuration = position le long du vilebrequin : numéros constructeur 1-9-2-10-3-11-4-12-5-13-6-14-7-15-8-16. Calages de distribution, longueurs, diamètres d'admission et d'échappement, volumes, levées, débit de soupape et frottement ajustés sur les performances publiées (voir docs/CALIBRATION.md) : plausibles, non mesurés.
 
 - <https://www.ultimatespecs.com/car-specs/Cizeta-Moroder/M1800/V16T>
 - <https://www.conceptcarz.com/w33722/cizeta-16t.aspx>
@@ -227,14 +233,14 @@ Recoupé par recherche web : 86 x 64,5, 5995 cm3, V16 à 90°, RV 9,3, ~397 kW (
 
 ### vr6-15
 
-Recoupé par recherche web : 81 x 90,3 (90,0 selon certaines sources), RV 10, désaxage 12,5 mm, ordre 1-5-3-6-2-4, 128 kW, 235-240 Nm à 4200. Non recoupé (connaissance générale, à vérifier) ou estimé : bielle 164, 2 soupapes par cylindre (39/34,3), signe du désaxage, calage : les manetons réels sont décalés de 22° (15° de V + correction du désaxage), la config donne les angles d'allumage (120° réguliers) et la cinématique avec désaxage restitue le décalage physique, bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie.
+Recoupé par recherche web : 81 x 90,3 (90,0 selon certaines sources), RV 10, désaxage 12,5 mm, ordre 1-5-3-6-2-4, 128 kW, 235-240 Nm à 4200. Non recoupé (connaissance générale, à vérifier) ou estimé : bielle 164, 2 soupapes par cylindre (39/34,3), signe du désaxage, calage : les manetons réels sont décalés de 22° (15° de V + correction du désaxage), la config donne les angles d'allumage (120° réguliers) et la cinématique avec désaxage restitue le décalage physique, bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie. Calages de distribution, longueurs, diamètres d'admission et d'échappement, volumes, levées, débit de soupape et frottement ajustés sur les performances publiées (voir docs/CALIBRATION.md) : plausibles, non mesurés.
 
 - <https://en.wikipedia.org/wiki/VR6>
 - <https://www.motor-car.net/vw-engines/item/13797-vw-vr6-engine>
 
 ### boxer-2
 
-Recoupé par recherche web : 101 x 73, RV 12, 81 kW à 7750, papillons 50 mm ; couple 116 Nm à 6000 selon bikez/moto-data. Non recoupé (connaissance générale, à vérifier) ou estimé : couple retenu 119 Nm, bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie.
+Recoupé par recherche web : 101 x 73, RV 12, 81 kW à 7750, papillons 50 mm ; couple 116 Nm à 6000 selon bikez/moto-data. Non recoupé (connaissance générale, à vérifier) ou estimé : couple retenu 119 Nm, bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie. Calages de distribution, longueurs, diamètres d'admission et d'échappement, volumes, levées, débit de soupape et frottement ajustés sur les performances publiées (voir docs/CALIBRATION.md) : plausibles, non mesurés.
 
 - <https://www.press.bmwgroup.com/south-africa/article/attachment/T0263899EN/367110>
 - <https://www.ultimatespecs.com/motorcycles-specs/bmw/bmw-r-nine-t-2014>
@@ -242,14 +248,14 @@ Recoupé par recherche web : 101 x 73, RV 12, 81 kW à 7750, papillons 50 mm ; c
 
 ### boxer-4
 
-Recoupé par recherche web : 99,5 x 79, 2457 cm3, SOHC i-AVLS, 123 kW et 229 Nm. Non recoupé (connaissance générale, à vérifier) ou estimé : RV 10, bielle 130,5, régimes 5600/4000, ordre 1-3-2-4, levée variable i-AVLS simplifiée, inégalité des collecteurs, bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie.
+Recoupé par recherche web : 99,5 x 79, 2457 cm3, SOHC i-AVLS, 123 kW et 229 Nm. Non recoupé (connaissance générale, à vérifier) ou estimé : RV 10, bielle 130,5, régimes 5600/4000, ordre 1-3-2-4, levée variable i-AVLS simplifiée, inégalité des collecteurs, bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie. Calages de distribution, longueurs, diamètres d'admission et d'échappement, volumes, levées, débit de soupape et frottement ajustés sur les performances publiées (voir docs/CALIBRATION.md) : plausibles, non mesurés.
 
 - <https://www.australiancar.reviews/?p=52486>
 - <https://wikipedia.com/wiki/EJ25>
 
 ### boxer-6
 
-Recoupé par recherche web : 3,6 l, RV 11,3, ~184 kW à 6100, 310 Nm à 4800. Non recoupé (connaissance générale, à vérifier) ou estimé : 100 x 76,4, bielle 127, soupapes 49/42,5, ordre 1-6-2-4-3-5, double allumage non modélisé, bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie. Ordre des cylindres dans la configuration = position le long du vilebrequin : numéros constructeur 1-4-2-5-3-6.
+Recoupé par recherche web : 3,6 l, RV 11,3, ~184 kW à 6100, 310 Nm à 4800. Non recoupé (connaissance générale, à vérifier) ou estimé : 100 x 76,4, bielle 127, soupapes 49/42,5, ordre 1-6-2-4-3-5, double allumage non modélisé, bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie. Ordre des cylindres dans la configuration = position le long du vilebrequin : numéros constructeur 1-4-2-5-3-6. Calages de distribution, longueurs, diamètres d'admission et d'échappement, volumes, levées, débit de soupape et frottement ajustés sur les performances publiées (voir docs/CALIBRATION.md) : plausibles, non mesurés.
 
 - <https://members.rennlist.com/jfk964/engine_types.htm>
 - <https://newsroom.porsche.com/pdf/6d88d54c-007c-4f7f-b374-7520db07a095>

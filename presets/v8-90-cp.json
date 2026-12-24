@@ -13,7 +13,7 @@
    "https://www.chevrolet.com/performance/powertrain/engines/engine-redesign-2017/ls3",
    "https://www.enginetechcatalog.com/Images/Downloadfile/LS-Catalog-2015-Lo-Res.pdf"
   ],
-  "notes": "Recoupé par recherche web : 103,25 x 92, RV 10,7, arbre à cames 204°/211° à 0,050\", levées 14,0/13,3, angle entre lobes 116-117°, ~320 kW / 575 Nm. Non recoupé (connaissance générale, à vérifier) ou estimé : bielle 154,9, soupapes 55/40,4, ordre 1-8-7-2-6-5-4-3, position exacte de l'arbre à cames (AOA négatif = ouverture après PMH à 1,27 mm), bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie."
+  "notes": "Recoupé par recherche web : 103,25 x 92, RV 10,7, arbre à cames 204°/211° à 0,050\", levées 14,0/13,3, angle entre lobes 116-117°, ~320 kW / 575 Nm. Non recoupé (connaissance générale, à vérifier) ou estimé : bielle 154,9, soupapes 55/40,4, ordre 1-8-7-2-6-5-4-3, position exacte de l'arbre à cames (AOA négatif = ouverture après PMH à 1,27 mm), bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie. Calages de distribution, longueurs, diamètres d'admission et d'échappement, volumes, levées, débit de soupape et frottement ajustés sur les performances publiées (voir docs/CALIBRATION.md) : plausibles, non mesurés."
  },
  "ignition_kind": "spark",
  "bore_mm": 103.25,

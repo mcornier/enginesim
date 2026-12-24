@@ -14,7 +14,7 @@
    "https://www.conceptcarz.com/w33722/cizeta-16t.aspx",
    "https://en.wikipedia.org/wiki/Cizeta_V16T"
   ],
-  "notes": "Recoupé par recherche web : 86 x 64,5, 5995 cm3, V16 à 90°, RV 9,3, ~397 kW (540 bhp) à 8000, ~542 Nm à 6000. Non recoupé (connaissance générale, à vérifier) ou estimé : vilebrequins plats type Lamborghini Urraco et déphasage de 45° entre les deux demi-blocs (allumage régulier, NON documenté), prise de mouvement centrale non modélisée, bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie. Ordre des cylindres dans la configuration = position le long du vilebrequin : numéros constructeur 1-9-2-10-3-11-4-12-5-13-6-14-7-15-8-16."
+  "notes": "Recoupé par recherche web : 86 x 64,5, 5995 cm3, V16 à 90°, RV 9,3, ~397 kW (540 bhp) à 8000, ~542 Nm à 6000. Non recoupé (connaissance générale, à vérifier) ou estimé : vilebrequins plats type Lamborghini Urraco et déphasage de 45° entre les deux demi-blocs (allumage régulier, NON documenté), prise de mouvement centrale non modélisée, bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie. Ordre des cylindres dans la configuration = position le long du vilebrequin : numéros constructeur 1-9-2-10-3-11-4-12-5-13-6-14-7-15-8-16. Calages de distribution, longueurs, diamètres d'admission et d'échappement, volumes, levées, débit de soupape et frottement ajustés sur les performances publiées (voir docs/CALIBRATION.md) : plausibles, non mesurés."
  },
  "ignition_kind": "spark",
  "bore_mm": 86,
