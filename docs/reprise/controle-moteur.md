@@ -3,7 +3,7 @@
 État : partie A+B écrite, PAS encore fusionnée dans le code du dépôt ; partie C (cartes) pas commencée.
 Le travail en cours est dans `controle-moteur.patch` (même dossier) : différence avec la base commune d'avant la
 fusion DIESEL (`engine.rs`, `fuel.rs`, `cylinder.rs`, `lib.rs`, CLI) plus les nouveaux `ecu.rs` et `maneuvers.rs`.
-Copie de travail (PC d'origine, temporaire) : `...\Temp\claude\s\157835846160\scratchpad\ecu`, base `..\base_ecu`.
+Copie de travail (PC d'origine, temporaire) : dossier temporaire, base `..\base_ecu`.
 
 ## Causes trouvées
 1. Palier vers 2000 tr/min : artefact du régulateur. La consigne partait à 1,6 x le ralenti et descendait de

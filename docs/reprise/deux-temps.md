@@ -1,7 +1,7 @@
 # Reprise : moteur 2 temps
 
 État au 24/12/2026. **Code pas encore fusionné dans le dépôt** : il est dans la copie de travail
-`C:\Users\micke\AppData\Local\Temp\claude\s\157835846160\scratchpad\deuxtemps` (à emporter si cette ligne est encore là).
+le dossier temporaire du PC d’origine (à emporter si cette ligne est encore là).
 
 ## Fait
 - `crates/core/src/twostroke.rs` (lumières, valve, carter 0D, transferts, balayage à deux zones, contrôle de configuration) et `reed.rs` (clapets dynamiques, jupe, distributeur).
