@@ -23,6 +23,7 @@ presets! {
     GROUP_INLINE: "i6-n52", GROUP_INLINE: "i2-f800", GROUP_INLINE: "i2-hornet750", GROUP_INLINE: "i3-tplane",
     GROUP_INLINE: "i4-cbf1000", GROUP_INLINE: "i4-cb650r", GROUP_INLINE: "i4-xj600", GROUP_INLINE: "i2-cbf500",
     GROUP_INLINE: "i2-cb500f",
+    GROUP_INLINE: "i4-k9k",
     GROUP_V: "v2-90", GROUP_V: "v2-75", GROUP_V: "v4-90-360", GROUP_V: "v4-90-180",
     GROUP_V: "v6-90", GROUP_V: "v6-60", GROUP_V: "v8-90-cp", GROUP_V: "v8-90-fp",
     GROUP_V: "v10-90", GROUP_V: "v12-60", GROUP_V: "v12-90", GROUP_V: "v12-180", GROUP_V: "v16-90",
@@ -128,9 +129,10 @@ pub fn validate(c: &EngineConfig) -> Result<(), Vec<String>> {
     check_map("carte lambda", &c.fueling.lambda_map, &mut err);
     check_map("carte d'avance", &c.fueling.ignition_map, &mut err);
     match c.fueling.system {
+        // diesel : l'injection est decrite par `fueling.diesel`
         _ if c.ignition_kind == IgnitionKind::Compression => {
-            if c.fueling.diesel.is_none() {
-                err.push("diesel sans bloc fueling.diesel".into());
+            if let Err(e) = crate::diesel::check(c) {
+                err.push(e);
             }
         }
         FuelSystem::Carburetor => match &c.fueling.carburetor {
@@ -141,6 +143,10 @@ pub fn validate(c: &EngineConfig) -> Result<(), Vec<String>> {
             Some(k) if k.flow_cc_min > 0.0 && k.per_cylinder > 0 => {}
             _ => err.push("injecteur absent ou invalide".into()),
         },
+    }
+
+    if let Err(e) = crate::turbo::check(c) {
+        err.push(e);
     }
 
     validate_exhaust(c, &mut err);

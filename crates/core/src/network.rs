@@ -4,6 +4,7 @@
 use crate::config::*;
 use crate::gas::*;
 use crate::ports::*;
+use crate::turbo::{self, AirSystem, Egr, Nodes, Turbo};
 use serde::Serialize;
 use std::f64::consts::PI;
 
@@ -65,6 +66,22 @@ pub struct End {
 
 #[derive(Clone, Debug)]
 pub struct Chamber { pub volume: f64, m: f64, e: f64, mb: f64, mf: f64, ha: f64, tw: f64, pub res: Reservoir }
+
+impl Chamber {
+    /// (m, e, especes) -> (p, T, y), bornes de securite comprises.
+    #[inline(always)]
+    fn settle(&mut self, gm: &Gam) {
+        let cv = gm.cp - R_GAS;
+        self.m = self.m.max(1e-3 * self.volume);
+        self.e = self.e.clamp(2_000.0 * self.volume / (gm.g - 1.0), self.m * cv * 3_600.0);
+        self.res.p = self.e * (gm.g - 1.0) / self.volume;
+        self.res.t = self.e / (self.m * cv);
+        self.mb = self.mb.clamp(0.0, self.m);
+        self.mf = self.mf.clamp(0.0, self.m);
+        self.res.yb = self.mb / self.m;
+        self.res.yf = self.mf / self.m;
+    }
+}
 
 struct Absorber { start: usize, cavity: Vec<f32>, rate: f64 }
 
@@ -361,19 +378,27 @@ impl Graph {
             c.mf += dm * s.yf;
         }
         for c in &mut self.chambers {
-            let cv = gm.cp - R_GAS;
-            c.m = c.m.max(1e-3 * c.volume);
             c.e += c.ha * (c.tw - c.res.t) * h;
-            c.e = c.e.clamp(2_000.0 * c.volume / (gm.g - 1.0), c.m * cv * 3_600.0);
-            c.res.p = c.e * (gm.g - 1.0) / c.volume;
-            c.res.t = c.e / (c.m * cv);
-            c.mb = c.mb.clamp(0.0, c.m);
-            c.mf = c.mf.clamp(0.0, c.m);
-            c.res.yb = c.mb / c.m;
-            c.res.yf = c.mf / c.m;
+            c.settle(&gm);
         }
         self.push_chambers();
     }
+
+    /// Apport (ou retrait) de matiere hors conduits dans la chambre c : dm (kg), dh (J). A suivre de `refresh_chambers`.
+    pub(crate) fn transfer(&mut self, c: usize, dm: f64, dh: f64, yb: f64, yf: f64) {
+        let c = &mut self.chambers[c];
+        c.m += dm;
+        c.e += dh;
+        c.mb += dm * yb;
+        c.mf += dm * yf;
+    }
+    pub(crate) fn refresh_chambers(&mut self) {
+        let gm = self.gam;
+        for c in &mut self.chambers { c.settle(&gm); }
+        self.push_chambers();
+    }
+    /// Indice de chambre d'un noeud.
+    fn chamber_of(&self, node: usize) -> usize { match self.node_ref[node] { Kind::Chamber(c) => c, _ => unreachable!("noeud sans volume") } }
 
     /// (masse, energie, masse brulee) totales, cavites et chambres comprises.
     pub fn totals(&self) -> (f64, f64, f64) {
@@ -499,6 +524,10 @@ pub struct Network {
     throttle: f64,
     leak: f64,
     intake_walls: Vec<(usize, f64)>,
+    /// turbo et EGR : echanges entre les deux graphes (None = atmospherique, rien n'est calcule)
+    pub air: Option<AirSystem>,
+    /// diesel : pas d'etranglement de l'air
+    unthrottled: bool,
 }
 
 /// Fuite d'air par defaut papillon ferme (fraction de la section).
@@ -571,7 +600,8 @@ impl Network {
         let n_thr = match ic.layout { IntakeLayout::IndividualThrottles => ncyl as f64, IntakeLayout::Plenum => ic.throttle_count.max(1) as f64 };
 
         // boite a air + entree d'air
-        let need_box = ic.airbox_l > 0.0 || (ic.snorkel.is_some() && ic.layout == IntakeLayout::IndividualThrottles);
+        let boosted = cfg.turbo.as_ref();
+        let need_box = boosted.is_some() || ic.airbox_l > 0.0 || (ic.snorkel.is_some() && ic.layout == IntakeLayout::IndividualThrottles);
         let mut mouth_pipes: Vec<(usize, String, String)> = Vec::new();
         let mut airbox = None;
         if need_box {
@@ -589,6 +619,28 @@ impl Network {
             pr.push((probe("in:snorkel".into(), "Entrée d'air".into(), false, "conduit", None), false, false, k));
             pr.push((probe("in:airbox".into(), "Boîte à air".into(), false, "chambre", None), false, true, b));
             airbox = Some(b);
+        }
+        // compresseur : boite a air -> volute (echange hors conduit) -> echangeur -> boite de suralimentation
+        let mut cooler = None; // (conduit, nombre d'unites de transfert)
+        let mut at_in = [0usize; 3]; // noeuds : entree compresseur, volute, plenum
+        if let (Some(t), Some(b)) = (boosted, airbox) {
+            let v = (t.intercooler_volume_l * 1e-3).max(0.6 * disp);
+            let volute = d.node(NodeSpec::Chamber { volume: 0.25 * v, k_in: 0.05, t_wall: ta + 60.0 });
+            let cooled = d.node(NodeSpec::Chamber { volume: 0.15 * v, k_in: 0.05, t_wall: tw_in });
+            let len = 0.70f64;
+            let dia = (4.0 * 0.6 * v / (PI * len)).sqrt().clamp(0.02, 0.45);
+            let mut p = plain(vec![(len, dia, dia)], volute, cooled, (ta, ta));
+            // la perte annoncee vaut au debit nominal du compresseur, a la densite d'air comprime (~1,9 kg/m3)
+            let u = turbo::nominal_flow(t) / (1.9 * circle(dia));
+            p.k_loss = (t.intercooler_drop_pa / (0.5 * 1.9 * u * u)).min(400.0);
+            let k = d.pipe("in:cooler".into(), "Échangeur".into(), None, p);
+            pr.push((probe("in:compressor".into(), "Sortie compresseur".into(), false, "chambre", None), false, true, volute));
+            pr.push((probe("in:cooler".into(), "Échangeur".into(), false, "conduit", None), false, false, k));
+            pr.push((probe("in:cooled".into(), "Sortie échangeur".into(), false, "chambre", None), false, true, cooled));
+            // l'echange suit (|u| + 12 m/s) : l'efficacite annoncee vaut au debit nominal
+            cooler = Some((k, -(1.0 - t.intercooler_efficiency).ln() * u / (u + 12.0)));
+            at_in = [b, volute, cooled];
+            airbox = Some(cooled);
         }
         let mut runner_from: Vec<usize> = Vec::new();
         let mut thr_pipe = None;
@@ -612,6 +664,7 @@ impl Network {
                 pr.push((probe(id.into(), label.into(), false, "conduit", None), false, false, k));
                 pr.push((probe("in:plenum".into(), "Plénum".into(), false, "chambre", None), false, true, pl));
                 thr_pipe = Some(k);
+                at_in[2] = pl;
                 runner_from = vec![pl; ncyl];
             }
             IntakeLayout::IndividualThrottles => for _ in 0..ncyl {
@@ -633,14 +686,26 @@ impl Network {
         // echange x1,6 : ecoulement pulse, usuellement 1,5 a 2 fois le tube en regime permanent
         let spec_in = GraphSpec { gamma: 1.40, darcy: 0.024, heat: 1.6, pipes: d.pipes, nodes: d.nodes };
         let names_in = d.names;
-        let intake = Graph::new(&spec_in, dx, pa, ta);
+        let mut intake = Graph::new(&spec_in, dx, pa, ta);
+        if let Some((k, ntu)) = cooler {
+            // efficacite 1 - exp(-NTU) repartie sur la longueur du faisceau
+            let g = &intake.pipes[k];
+            for j in g.start..g.start + g.n { intake.grid.set_exchange(j, ntu / (g.n as f64 * g.dx)); }
+        }
 
         // ---------------------------------------------------- echappement ---
         let ex = &cfg.exhaust;
         let mut d = Draft::default();
+        let turbine = match boosted {
+            Some(t) => Some(ex.nodes.iter().position(|n| n.id == t.turbine_node && n.kind != ExNodeKind::Outlet)
+                .ok_or_else(|| format!("Turbo : nœud de turbine « {} » introuvable dans l'échappement.", t.turbine_node))?),
+            None => None,
+        };
         for (k, n) in ex.nodes.iter().enumerate() {
             if ex.nodes[..k].iter().any(|m| m.id == n.id) { return Err(format!("Échappement : le nœud « {} » est défini deux fois.", n.id)); }
             d.node(match &n.kind {
+                // carter de turbine : le volume du noeud, ou a defaut celui d'un collecteur court
+                ExNodeKind::Junction if turbine == Some(k) => NodeSpec::Chamber { volume: 0.25 * disp, k_in: 0.3, t_wall: 750.0 },
                 ExNodeKind::Junction => NodeSpec::Junction,
                 ExNodeKind::Chamber { volume_l } => {
                     check_range(&format!("Volume de la chambre « {} »", n.label), *volume_l, 0.01, 500.0, "L")?;
@@ -650,6 +715,8 @@ impl Network {
             });
         }
         let nn = ex.nodes.len();
+        // les conduits qui partent du noeud de turbine partent en fait de sa sortie
+        let turbine_out = turbine.map(|_| d.node(NodeSpec::Chamber { volume: 0.25 * disp, k_in: 0.2, t_wall: 620.0 }));
         let find = |id: &str| ex.nodes.iter().position(|n| n.id == id);
         let mut links: Vec<(Option<usize>, usize)> = Vec::new();
         for p in &ex.pipes {
@@ -708,7 +775,7 @@ impl Network {
         for (k, p) in ex.pipes.iter().enumerate() {
             let to = links[k].1;
             let (from, x0, cyl) = match (&p.from, links[k].0) {
-                (_, Some(f)) => (f, dist[f], None),
+                (_, Some(f)) => (if turbine == Some(f) { turbine_out.unwrap_or(f) } else { f }, dist[f], None),
                 (ExSource::Cylinder(c), _) => {
                     let tot: f64 = (0..ex.pipes.len()).filter(|&j| ex.pipes[j].from == ExSource::Cylinder(*c)).map(area_of).sum();
                     ex_port.push((*c, area_of(k) / tot, k));
@@ -746,6 +813,9 @@ impl Network {
                 ExNodeKind::Outlet => ("sortie", false, links.iter().position(|l| l.1 == k).unwrap()),
             };
             later.push((dist[k], (probe(format!("ex:node:{}", n.id), n.label.clone(), true, kind, None), true, is_node, idx)));
+        }
+        if let (Some(k), Some(o)) = (turbine, turbine_out) {
+            later.push((dist[k] + 1e-6, (probe("ex:turbine-out".into(), "Sortie turbine".into(), true, "chambre", None), true, true, o)));
         }
         later.sort_by(|a, b| a.0.total_cmp(&b.0));
         pr.extend(later.into_iter().map(|x| x.1));
@@ -822,8 +892,15 @@ impl Network {
         let mut net = Network {
             in_bc: vec![bc; ncyl], ex_bc: vec![bc; ex_port.len()], intake, exhaust, in_end, ex_port, ex_first,
             fuel: vec![0.0; ncyl], gams: GamTable::new(), throats, probes, probe_at, outlets, outlet_end, layout, cells,
-            throttle: 1.0, leak: DEFAULT_IDLE_LEAK, intake_walls,
+            throttle: 1.0, leak: DEFAULT_IDLE_LEAK, intake_walls, air: None, unthrottled: cfg.ignition_kind == IgnitionKind::Compression,
         };
+        if let (Some(t), Some(k), Some(o)) = (boosted, turbine, turbine_out) {
+            let at = Nodes { inlet: net.intake.chamber_of(at_in[0]), volute: net.intake.chamber_of(at_in[1]), plenum: net.intake.chamber_of(at_in[2]),
+                             turbine: net.exhaust.chamber_of(k), outlet: net.exhaust.chamber_of(o) };
+            let egr = cfg.fueling.diesel.as_ref().filter(|_| cfg.ignition_kind == IgnitionKind::Compression)
+                .and_then(|x| x.egr_map.as_ref()).map(|_| Egr::new(disp));
+            net.air = Some(AirSystem { turbo: Some(Turbo::new(cfg, t)), egr, at });
+        }
         net.set_throttle(1.0);
         Ok(net)
     }
@@ -831,6 +908,7 @@ impl Network {
     /// Ouverture 0..1 = fraction de la section du papillon.
     pub fn set_throttle(&mut self, open: f64) {
         self.throttle = if open.is_finite() { open.clamp(0.0, 1.0) } else { 0.0 };
+        if self.unthrottled { self.throttle = 1.0; }
         self.intake.set_throttle(self.leak + (1.0 - self.leak) * self.throttle);
     }
     /// Fuite papillon ferme, en fraction de la section (defaut `DEFAULT_IDLE_LEAK`).
@@ -867,6 +945,7 @@ impl Network {
         };
         for (c, b) in cyl.iter().zip(&mut self.in_bc) { bc(c, c.area_in, b); }
         for (q, b) in self.ex_port.iter().zip(&mut self.ex_bc) { bc(&cyl[q.0], cyl[q.0].area_ex * q.1, b); }
+        if let Some(a) = &mut self.air { a.step(dt, &mut self.intake, &mut self.exhaust); }
         self.intake.step(dt, &self.in_bc);
         self.exhaust.step(dt, &self.ex_bc);
         for (i, o) in out.iter_mut().enumerate().take(self.in_end.len()) {
@@ -915,6 +994,11 @@ impl Network {
         (self.intake.cell_probe(self.intake.ends[self.in_end[i]].cell),
          self.exhaust.cell_probe(self.exhaust.ends[self.ex_first[i]].cell))
     }
+    /// Pression du plenum (ou du volume qui alimente les conduits) d'un moteur suralimente, Pa.
+    pub fn boost_pa(&self) -> Option<f64> { self.air.as_ref().map(|a| self.intake.chambers[a.at.plenum].res.p) }
+    /// Debit d'EGR (kg/s), lisse.
+    pub fn egr_flow(&self) -> f64 { self.air.as_ref().and_then(|a| a.egr.as_ref()).map_or(0.0, |e| e.flow()) }
+    pub fn turbo(&self) -> Option<&Turbo> { self.air.as_ref().and_then(|a| a.turbo.as_ref()) }
     pub fn probes(&self) -> &[ProbeInfo] { &self.probes }
     pub fn read_probes(&self, out: &mut [ProbeState]) {
         for (o, at) in out.iter_mut().zip(&self.probe_at) {

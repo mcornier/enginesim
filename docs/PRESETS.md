@@ -358,3 +358,11 @@ Recoupé par recherche web : 67 x 66,8, 471 cm3, RV 10,7, papillon 34 mm, 180°,
 
 - <https://honda.co.uk/motorcycles/range/street/cb500f/specifications.html>
 - <https://hondanews.com/en-US/powersports/releases/release-f43bcac5ded8efe77b071fcb0c01a25b-2024-honda-cb500f-specifications>
+
+### i4-k9k
+
+Diesel suralimenté : Renault 1.5 dCi 110 (K9K 836). Recoupé : 76 x 80,5, 1461 cm3, RV 15,2, 8 soupapes, 1-3-4-2, 81 kW à 4000, 240 Nm à 1750. Une seule source (version voisine) : diamètres, levées et durées des soupapes, entraxe de bielle. Estimé : calage de distribution, tout le turbo (roues, sections, inertie, rendements, pression visée), échangeur, trous d'injecteur, cartes de rampe, d'avance et d'EGR, quantité de pleine charge, swirl, conduits, FAP, silencieux, volant.
+
+- <https://www.auto-data.net/fr/renault-megane-iii-1.5-dci-110hp-fap-16729>
+- <https://www.engine-specs.net/?p=6835>
+- <https://en.wikipedia.org/wiki/Renault_K-Type_engine>

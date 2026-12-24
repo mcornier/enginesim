@@ -91,10 +91,13 @@ pub unsafe extern "C" fn dyno_point(ptr: *const u8, len: usize, rpm: f64, thrott
 }
 
 // ------------------------------------------------------------------ direct
-const SCALARS: [&str; 24] = [
+const SCALARS: [&str; 34] = [
     "cycle_deg", "rpm", "torque_nm", "power_kw", "map_bar", "lambda", "ignition_deg", "egt_k", "ve", "knock_margin", "limiter",
     "throttle", "load", "bmep_bar", "imep_bar", "pmep_bar", "fmep_bar", "pmax_bar", "residual", "fuel_cut", "injector_duty",
     "level_exhaust_db", "level_intake_db", "faults",
+    // suralimentation et diesel : 0 sans objet
+    "boost_bar", "boost_target_bar", "turbo_rpm", "turbine_opening", "turbine_in_bar", "turbine_in_k", "compressor_out_k",
+    "injected_mg", "rail_bar", "egr",
 ];
 const CYL: [&str; 7] = ["theta_deg", "p_bar", "t_k", "v_cm3", "lift_in_mm", "lift_ex_mm", "yb"];
 const PROBE: [&str; 4] = ["p_bar", "t_k", "u", "yb"];
@@ -201,11 +204,16 @@ pub unsafe extern "C" fn live_state(h: *mut Live) -> *const f32 {
     let torque = e.brake_torque();
     let db = |p2: f64| 10.0 * (p2.max(1e-12) / 4e-10).log10();
     if !(l.p2[0] + l.p2[1]).is_finite() { l.p2 = [0.0; 2]; }
+    let ts = e.net.turbo().map(|t| t.state);
+    let pa = e.cfg.operating.ambient_pa;
     let s: [f64; SCALARS.len()] = [
         e.theta(), rpm, torque, torque * rpm * PI / 30_000.0, e.map_pa() * 1e-5, t.lambda, t.ignition_deg, t.egt_k,
         t.air_mass / (e.ambient_density() * vd / n as f64), t.knock_margin, e.limiter_active() as u32 as f64,
         e.ctl.throttle, e.load(), torque * bar, t.imep_net_bar, t.pmep_bar, e.friction_torque() * bar, t.pmax_bar, t.residual,
         e.fuel_cut() as u32 as f64, t.injector_duty, db(l.p2[0]), db(l.p2[1]), l.sim.faults as f64,
+        e.net.boost_pa().map_or(0.0, |p| (p - pa) * 1e-5), ts.map_or(0.0, |s| (s.target_pa - pa) * 1e-5), ts.map_or(0.0, |s| s.rpm), ts.map_or(0.0, |s| s.opening),
+        ts.map_or(0.0, |s| s.p3 * 1e-5), ts.map_or(0.0, |s| s.t3), ts.map_or(0.0, |s| s.t2),
+        e.injected_mg(), e.rail_bar(), e.net.air.as_ref().and_then(|a| a.egr.as_ref()).map_or(0.0, |x| x.fraction),
     ];
     for (o, v) in l.state.iter_mut().zip(s) { *o = if v.is_finite() { v as f32 } else { 0.0 }; }
     let rs = rpm;
@@ -231,7 +239,7 @@ pub unsafe extern "C" fn live_layout(h: *mut Live) -> *mut u8 {
     let Some(l) = h.as_ref() else { return give_error("Moteur en direct absent.") };
     let net = &l.sim.engine.net;
     give(&json!({
-        "scalars": SCALARS,
+        "scalars": &SCALARS[..],
         "cylinders": { "offset": l.off_cyl, "stride": CYL.len(), "count": l.sim.engine.cyl.len(), "fields": CYL },
         "probes": { "offset": l.off_probe, "stride": PROBE.len(), "count": l.probes.len(), "fields": PROBE, "items": net.probes() },
         "cells": { "offset": l.off_cell, "count": net.cell_count() },

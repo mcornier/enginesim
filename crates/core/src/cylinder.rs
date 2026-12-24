@@ -8,6 +8,7 @@
 //! exacte (Newton), le travail est integre au trapeze : le bilan ferme a la precision machine.
 use crate::combustion::{BurnCtx, Chamber, CombustionModel, CompressionIgnition, SparkIgnition};
 use crate::config::{EngineConfig, IgnitionKind, Map2};
+use crate::diesel::{DieselCombustion, Spray};
 use crate::fuel::{advance, crossed, AirPath, FuelDelivery};
 use crate::ports::{CylBoundary, CylFlows, PortFlow};
 use crate::valve::{Valve, ValveKind};
@@ -156,6 +157,9 @@ pub struct CylinderModel {
     /// Bougie debranchee (initialise d'apres la configuration, modifiable en marche).
     pub dead: bool,
     diesel: bool,
+    /// Woschni : echelle, et terme de tourbillon (vitesse / vitesse moyenne de piston)
+    woschni: f64,
+    swirl_w: f64,
     ignition_map: Map2,
     auto: bool,
     tab: &'static [Row],
@@ -200,11 +204,14 @@ impl CylinderModel {
         let fuel = FuelDelivery::new(cfg, i);
         let ch = Chamber { bore, stroke, v_clear: vd / (cfg.compression_ratio - 1.0).max(1.0), plugs: cfg.fueling.spark_plugs };
         let diesel = cfg.ignition_kind == IgnitionKind::Compression;
-        let burn: Box<dyn CombustionModel> = if diesel {
+        let burn: Box<dyn CombustionModel> = if fuel.rail.is_some() {
+            Box::new(DieselCombustion::new(stroke, fuel.fuel, cfg.fueling.diesel.as_ref().map_or(0.0, |d| d.swirl), i))
+        } else if diesel {
             Box::new(CompressionIgnition::new(ch, fuel.fuel))
         } else {
             Box::new(SparkIgnition::new(ch, fuel.fuel, i as u64 + 1))
         };
+        let fuel_rail = fuel.rail.is_some();
         CylinderModel {
             bore, stroke, a_bore, vd,
             intake: Valve::new(&cfg.valvetrain.intake, ValveKind::Intake),
@@ -212,6 +219,9 @@ impl CylinderModel {
             fuel, burn,
             dead: cfg.cylinders.get(i).map_or(false, |c| c.dead),
             diesel,
+            // diesel : echelle d'origine, tourbillon explicite, 2,28 + 0,308 w_t / S_p avec w_t mesure a 0,7 B
+            woschni: if fuel_rail { 1.0 } else { WOSCHNI_SCALE },
+            swirl_w: if fuel_rail { 0.308 * cfg.fueling.diesel.as_ref().map_or(0.0, |d| d.swirl) * PI * 0.7 * bore / (2.0 * stroke) } else { 0.0 },
             ignition_map: cfg.fueling.ignition_map.clone(),
             auto: cfg.fueling.ignition_auto,
             tab: table(),
@@ -311,7 +321,7 @@ impl CylinderModel {
         // reprise a pleine charge garderait l'avance du ralenti (50 deg) et freinerait le moteur.
         if self.auto && !self.diesel && crossed(th0, dth, 290.0) {
             let c = BurnCtx { dt, theta: 290.0, dtheta: dth, rpm: rpm.max(100.0), p: self.p, t: self.t, v: self.v, gamma: self.gamma,
-                              m_air: self.m[0], m_fuel: self.m[2], m_burnt: self.m[1], injected: 0.0, planned: 0.0, quench: false };
+                              m_air: self.m[0], m_fuel: self.m[2], m_burnt: self.m[1], injected: 0.0, planned: 0.0, quench: false, spray: Spray::default() };
             self.span = self.burn.half_burn(&c);
             if self.span.is_finite() && self.span > 0.0 {
                 self.advance = (self.span_gain * self.span - CA50_TARGET).clamp(-5.0, 60.0);
@@ -364,6 +374,7 @@ impl CylinderModel {
             }
             // injection directe
             if direct {
+                if let Some(r) = &mut self.fuel.rail { r.p_cyl = self.p; r.dt = h; }
                 let dm = self.fuel.direct_step(th.rem_euclid(720.0), dths, rpm, ctl);
                 if dm > 0.0 {
                     self.m[2] += dm;
@@ -381,6 +392,7 @@ impl CylinderModel {
                     m_air: self.m[0], m_fuel: self.m[2], m_burnt: self.m[1],
                     injected: self.acc.direct, planned: self.acc.direct + self.fuel.pending(),
                     quench: th > evo,
+                    spray: self.fuel.rail.as_ref().map_or(Spray::default(), |r| r.spray),
                 };
                 if self.motored.is_none() && (self.burn.active() || th > 360.0) { self.motored = Some((self.p, self.v)); }
                 let afr = self.fuel.fuel.afr;
@@ -454,7 +466,7 @@ impl CylinderModel {
     fn wall_coefficient(&self, rpm: f64, th: f64, h: f64) -> (f64, f64) {
         let sp = 2.0 * self.stroke * rpm.abs() / 60.0;
         let closed = th > 200.0 && th < 540.0;
-        let mut w = if closed { 2.28 } else { 6.18 } * sp;
+        let mut w = if closed { 2.28 + self.swirl_w } else { 6.18 + 1.35 * self.swirl_w } * sp;
         if closed {
             if let Some((ps, vs)) = self.motored {
                 let pm = ps * (1.32 * (vs / self.v).ln()).exp();
@@ -462,7 +474,7 @@ impl CylinderModel {
                 w += 3.24e-3 * self.vd * tr / (pr * vr) * (self.p - pm).max(0.0);
             }
         }
-        let hc = WOSCHNI_SCALE * self.b02 * (0.8 * (self.p * 1e-3 * w.max(0.2)).ln() - 0.55 * self.t.ln()).exp();
+        let hc = self.woschni * self.b02 * (0.8 * (self.p * 1e-3 * w.max(0.2)).ln() - 0.55 * self.t.ln()).exp();
         (hc, hc * self.t * h)
     }
 
@@ -496,7 +508,7 @@ impl CylinderModel {
             residual: if mt > 0.0 { self.trapped[1] / mt } else { 0.0 },
             p_ivc_bar: self.ivc.0 * 1e-5, t_ivc_k: self.ivc.1,
             ca10: self.marks[0], ca50: self.marks[1], ca90: self.marks[2],
-            ignition_deg: info.ignition_deg, burn_delay_deg: info.delay_deg, burn_duration_deg: info.duration_deg,
+            ignition_deg: info.ignition_deg, burn_delay_deg: info.delay_deg, burn_duration_deg: if self.fuel.rail.is_some() && self.marks[2].is_finite() { self.marks[2] - self.marks[0] } else { info.duration_deg },
             fired: info.fired, knock_margin: 1.0 - info.knock, knock_retard_deg: self.retard,
             air_mass: self.trapped[0], fuel_mass: total, fuel_delivered: self.fuel.total - a.fuel0,
             fuel_burnt: a.burnt, combustion_eff: if total > 0.0 { a.burnt / total } else { 0.0 },

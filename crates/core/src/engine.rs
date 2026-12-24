@@ -6,6 +6,7 @@
 //! Commande des gaz : `throttle` 0..1 = angle de papillon (0..90 deg) ; section = 1 - cos(angle).
 use crate::config::{EngineConfig, FuelSystem, IgnitionKind, Map2, Segment, ValveSet};
 use crate::cylinder::{CylTelemetry, CylinderModel};
+use crate::diesel::{DieselEcu, EcuIn};
 use crate::fuel::{AirPath, CylControl};
 use crate::kinematics::{Kinematics, PistonState};
 use crate::mechanics::Mechanics;
@@ -107,6 +108,8 @@ pub struct Engine {
     min_air: f64,
     /// cycles allumes par cylindre depuis le lancement ; avance optimale moyenne
     fired: f64,
+    /// calculateur diesel : quantite, rampe, EGR (None en allumage commande)
+    diesel: Option<DieselEcu>,
     mbt: f64,
     seen: Vec<u32>,
     idle_int: f64,
@@ -137,13 +140,13 @@ fn range(what: &str, v: f64, lo: f64, hi: f64, unit: &str) -> Result<(), String>
     let u = if unit.is_empty() { String::new() } else { format!(" {unit}") };
     Err(format!("{what} : {v}{u} hors limites ({lo} à {hi}{u})."))
 }
-fn check_curve(what: &str, c: &[[f64; 2]], lo: f64, hi: f64) -> Result<(), String> {
+pub(crate) fn check_curve(what: &str, c: &[[f64; 2]], lo: f64, hi: f64) -> Result<(), String> {
     if c.len() > 64 { return Err(format!("{what} : trop de points (64 au plus).")); }
     for p in c { range(&format!("{what}, régime"), p[0], 0.0, 40_000.0, "tr/min")?; range(what, p[1], lo, hi, "")?; }
     if c.windows(2).any(|w| w[1][0] <= w[0][0]) { return Err(format!("{what} : les régimes doivent être croissants.")); }
     Ok(())
 }
-fn check_map(what: &str, m: &Map2, lo: f64, hi: f64) -> Result<(), String> {
+pub(crate) fn check_map(what: &str, m: &Map2, lo: f64, hi: f64) -> Result<(), String> {
     let axis = |a: &[f64]| !a.is_empty() && a.len() <= 64 && a.iter().all(|x| x.is_finite()) && a.windows(2).all(|w| w[1] > w[0]);
     if !axis(&m.rpm) || !axis(&m.load) { return Err(format!("{what} : les axes doivent être non vides et croissants.")); }
     if m.values.len() != m.load.len() || m.values.iter().any(|r| r.len() != m.rpm.len()) {
@@ -221,7 +224,9 @@ pub fn check_config(c: &EngineConfig) -> Result<(), String> {
     range("Nœuds d'échappement", c.exhaust.nodes.len() as f64, 1.0, 200.0, "")?;
     let len = |s: &[Segment]| s.iter().map(|x| x.length_mm.max(0.0)).sum::<f64>() * 1e-3;
     let total: f64 = c.exhaust.pipes.iter().map(|p| len(&p.segments)).sum::<f64>() + len(&c.intake.runner) * c.cylinders.len() as f64;
-    range("Longueur totale des conduits", total, 0.0, 120.0, "m")
+    range("Longueur totale des conduits", total, 0.0, 120.0, "m")?;
+    crate::diesel::check(c)?;
+    crate::turbo::check(c)
 }
 
 /// Rendement indique au ralenti, avance reduite comprise.
@@ -275,6 +280,7 @@ impl Engine {
         let valve = |p: &str| mech.description().masses.iter().find(|m| m.part == p).map_or(0.04, |m| m.mass_g * 1e-3);
         let m_valve = [valve("intake_valve") * cfg.valvetrain.intake.count as f64, valve("exhaust_valve") * cfg.valvetrain.exhaust.count as f64];
         Ok(Engine {
+            diesel: DieselEcu::new(cfg, mech.inertia()),
             carb: cfg.fueling.system == FuelSystem::Carburetor && cfg.ignition_kind == IgnitionKind::Spark,
             cfg: cfg.clone(), mech, cyl, net, ctl: Controls::default(), events: MechEvents::default(), kin,
             th: offset.clone(), offset, dt: 1.0 / fs, theta: 0.0, omega: 0.0, st, vol,
@@ -383,7 +389,7 @@ impl Engine {
             let hyst = (0.012 * op.limiter_rpm).clamp(80.0, 200.0);
             if rpm > op.limiter_rpm || inst > 1.03 * op.limiter_rpm { self.limiter = true; }
             else if rpm < op.limiter_rpm - hyst { self.limiter = false; }
-            self.idle_control(h, closed);
+            if self.diesel.is_none() { self.idle_control(h, closed); }
         } else {
             self.limiter = false;
             self.overrun = false;
@@ -404,6 +410,8 @@ impl Engine {
             max_advance: self.idle_advance,
         };
         if self.carb { self.cyl_ctl.fuel = true; } // les gicleurs coulent tant que l'air passe
+        self.boost_control(h, area);
+        let op = &self.cfg.operating;
         let n = self.cyl.len();
         // Masse d'air du prochain cycle : derniere masse piegee, corrigee du changement de (section du
         // papillon / regime) depuis, d'autant plus que le moteur est etrangle. Sans anticipation, la dose
@@ -432,7 +440,50 @@ impl Engine {
         }
         let p: f64 = (0..n).map(|i| self.net.port_state(i).0.p).sum::<f64>() / n as f64;
         self.map += (p - self.map) * (h / tau.max(0.01)).min(1.0);
-        self.friction = self.mech.friction_torque(self.rpm_smooth, self.p_cyl_mean, self.map / op.ambient_pa);
+        self.friction = self.mech.friction_torque(self.rpm_smooth, self.p_cyl_mean, self.map / op.ambient_pa) + self.pump_torque();
+    }
+
+    /// Couple de la pompe d'injection haute pression (diesel), N.m.
+    pub fn pump_torque(&self) -> f64 { self.diesel.as_ref().map_or(0.0, |d| d.pump_torque(self.injected_mg())) }
+    /// Quantite injectee par coup (mg), moyenne des cylindres ; 0 en essence.
+    pub fn injected_mg(&self) -> f64 {
+        self.cyl.iter().filter_map(|c| c.fuel.rail.as_ref()).map(|r| r.quantity * 1e6).sum::<f64>() / self.cyl.len() as f64
+    }
+    /// Pression de rampe (bar) ; 0 sans rampe commune.
+    pub fn rail_bar(&self) -> f64 { self.diesel.as_ref().map_or(0.0, |d| d.cmd.rail_bar) }
+
+    /// Calculateur diesel (quantite, rampe, EGR) et regulation de suralimentation. Sans objet pour un
+    /// moteur essence atmospherique : rien n'est modifie.
+    fn boost_control(&mut self, h: f64, area: f64) {
+        let op = &self.cfg.operating;
+        let mut demand = area;
+        if let Some(d) = &mut self.diesel {
+            let i = EcuIn { pedal: self.throttle, rpm: self.rpm_cycle, rpm_fast: self.rpm_fast, on: self.ctl.ignition, governed: self.ctl.ecu && self.ctl.imposed_rpm.is_none(),
+                            friction_nm: self.mech.friction_torque(self.rpm_smooth, 2.0 * op.ambient_pa, 1.0) };
+            let c = d.update(h, &i);
+            self.limiter = d.limiting;
+            self.overrun = d.cut;
+            demand = c.load;
+            self.cyl_ctl.load = c.load;
+            self.cyl_ctl.fuel = c.mg > 0.0;
+            for y in &mut self.cyl { let dead = y.dead; if let Some(r) = &mut y.fuel.rail { r.cmd = Some(crate::diesel::Command { mg: if dead { 0.0 } else { c.mg }, ..c }); } }
+        }
+        let (rpm, pa) = (self.rpm_smooth, op.ambient_pa);
+        let (Some(t), Some(p)) = (&self.cfg.turbo, self.net.boost_pa()) else { return };
+        let egr = self.diesel.as_ref().filter(|d| d.has_egr()).map(|d| if d.cut { 0.0 } else { d.egr_target(rpm) });
+        if let Some(a) = &mut self.net.air {
+            let mut air = 0.0;
+            if let Some(x) = &mut a.turbo { x.control(h, crate::turbo::target(t, rpm, demand, pa), p, pa); air = x.state.m_comp; }
+            if let (Some(e), Some(g)) = (&mut a.egr, egr) { e.control(h, g, air); }
+        }
+    }
+    /// Banc : l'arbre du turbo part pres de son equilibre et y arrive plus vite (inertie reduite, equilibre inchange).
+    pub fn prepare_bench(&mut self) {
+        let throttle = self.ctl.throttle;
+        if let Some(x) = self.net.air.as_mut().and_then(|a| a.turbo.as_mut()) {
+            x.inertia_scale = 0.12;
+            x.set_speed(x.max_speed() * (0.15 + 0.5 * throttle.clamp(0.0, 1.0) * (self.rpm_smooth / (0.4 * self.cfg.operating.redline_rpm)).min(1.0)));
+        }
     }
 
     /// Avance d'un pas.

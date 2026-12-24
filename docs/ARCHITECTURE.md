@@ -115,3 +115,29 @@ Contrat : `CycleKind`, `TwoStroke`, `Turbo`, `DieselInjection`, `Identity` dans 
 - Absent = comportement 4T atmosphérique strictement inchangé (bit à bit si possible).
 Travail parallèle : base commune `scratchpad/base_v2`, copie isolée par agent, fusion à trois voies
 (`git merge-file`) vers le dépôt en fin de tâche, puis tous les tests + non-régression des presets.
+
+### Suralimentation : turbo.rs
+Échanges hors conduits entre volumes 0D, une fois par pas (`AirSystem::step`, avant les deux graphes ; `Network.air = None`
+sans turbo : rien n'est calculé). Boîte à air -> compresseur -> « Sortie compresseur » -> conduit « Échangeur » (NTU imposé)
+-> « Sortie échangeur » -> papillon -> plénum ; nœud `turbine_node` (rendu volumique) -> turbine et wastegate en parallèle ->
+« Sortie turbine », d'où partent les conduits du nœud.
+- Compresseur : psi(phi) avec limite de pompage dépendant de U2, travail d'Euler, blocage à l'inducteur, inertie de la colonne
+  d'air (le pompage émerge). Turbine : ellipse de Stodola, rendement parabolique en U/C0. Arbre : J dω/dt = Ct − Cc − kω.
+- Régulation PI sur les aubages (`turbine_area_max_mm2` > min) ou la wastegate ; gardes de survitesse, de contre-pression et de pompage.
+  Moteur à papillon : soupape de décharge.
+- Banc : inertie d'arbre réduite (`prepare_bench`), l'équilibre ne change pas ; convergence jugée aussi sur l'arbre et la suralimentation.
+
+### Diesel : diesel.rs
+- `CommonRail` (dans `FuelDelivery.rail`) : pilote + principale, débit Cd A sqrt(2 rho (p_rampe − p_cyl)), quantité arrêtée après la
+  fermeture d'admission et bornée par `smoke_lambda` avec l'air piégé.
+- `DieselCombustion` : délai d'Assanis (2003) intégré par injection, part prémélangée (Wiebe), diffusion au rythme du mélange
+  (énergie cinétique des jets, forme de Chmela). Ni cliquetis ni avance d'allumage.
+- `DieselEcu` : ralenti PI sur la quantité, pédale avec statisme, surcharge au lancement, effacement au régime maxi, rampe dynamique,
+  couple de pompe HP ajouté aux frottements. L'air n'est jamais étranglé. EGR haute pression : nœud de turbine -> plénum, refroidie.
+- `ignition_kind = compression` exige `fuel = "diesel"`, `fueling.diesel`, un taux >= 11 et 4 temps ; l'EGR exige un turbo.
+
+Champs ajoutés. DynoPoint (null sans objet) : boost_bar, boost_target_bar, turbo_rpm, turbine_in_bar, turbine_in_k, turbine_out_bar,
+compressor_out_bar, compressor_out_k, compressor_eff, turbine_eff, turbine_opening, egr, injected_mg, rail_bar, smoke_limited ;
+dpdtheta_bar_deg (toujours). `live_state`, scalaires en fin de liste (0 sans objet) : boost_bar, boost_target_bar, turbo_rpm,
+turbine_opening, turbine_in_bar, turbine_in_k, compressor_out_k, injected_mg, rail_bar, egr.
+Sondes : in:compressor, in:cooler, in:cooled, ex:turbine-out.

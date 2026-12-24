@@ -23,6 +23,8 @@ pub struct BurnCtx {
     pub planned: f64,
     /// soupape d'echappement ouverte : la flamme est soufflee
     pub quench: bool,
+    /// jets d'une injection a rampe commune (nul sinon)
+    pub spray: crate::diesel::Spray,
 }
 
 /// Bilan du cycle pour la telemetrie et le calculateur d'avance.

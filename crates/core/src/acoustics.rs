@@ -314,7 +314,7 @@ impl Sound {
             s.0 += 1.0;
             s.0 < w
         });
-        let m = self.modes.iter_mut().zip(f).map(|(m, x)| m.run(x)).sum::<f64>();
+        let m = self.modes.iter_mut().zip(f).map(|(m, x)| m.run(x)).sum::<f64>() + e.net.turbo().map_or(0.0, |t| t.whine());
         out.mechanical = m;
         self.last = out;
         let m = m * self.cur.mechanical * self.g_mech;

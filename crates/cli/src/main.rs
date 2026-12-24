@@ -109,6 +109,15 @@ fn dyno(cfgs: &[EngineConfig], o: &HashMap<String, String>) -> Result<(), String
                 c.id, p.rpm, p.torque_nm, p.power_kw, p.imep_bar, p.fmep_bar, p.pmep_bar, p.bmep_bar, p.ve, p.lambda, p.bsfc_g_kwh.unwrap_or(0.0), p.egt_k,
                 p.pmax_bar, p.ignition_deg, p.ca50_deg.unwrap_or(f64::NAN), p.burn_deg, p.knock_margin, p.residual, p.heat_loss, p.sound_exhaust_db, p.mass_error * 100.0, p.cycles, if p.converged { "" } else { "*" });
         } }
+        let f = |x: Option<f64>, k: f64| x.map_or(f64::NAN, |v| v * k);
+        if by.iter().flatten().any(|p| p.turbo_rpm.is_some()) {
+            println!("\n{:10} {:>6} {:>6} {:>6} {:>7} {:>5} {:>5} {:>6} {:>5} {:>5} {:>5} {:>5} {:>5} {:>6} {:>6} {:>5} {:>7} {:>5}", "suralim.", "tr/min", "bar", "visée", "ktr/min", "ouv.", "P2", "T2", "ηc", "P3", "T3", "P4", "ηt", "mg", "rampe", "EGR", "bar/deg", "fumée");
+            for (c, v) in cfgs.iter().zip(&by) { for p in v { if p.turbo_rpm.is_some() {
+                println!("{:10} {:6.0} {:6.2} {:6.2} {:7.1} {:5.2} {:5.2} {:6.0} {:5.2} {:5.2} {:5.0} {:5.2} {:5.2} {:6.1} {:6.0} {:5.2} {:7.1} {:>5}", c.id, p.rpm, f(p.boost_bar, 1.0), f(p.boost_target_bar, 1.0), f(p.turbo_rpm, 1e-3),
+                    f(p.turbine_opening, 1.0), f(p.compressor_out_bar, 1.0), f(p.compressor_out_k, 1.0), f(p.compressor_eff, 1.0), f(p.turbine_in_bar, 1.0), f(p.turbine_in_k, 1.0), f(p.turbine_out_bar, 1.0), f(p.turbine_eff, 1.0),
+                    f(p.injected_mg, 1.0), f(p.rail_bar, 1.0), f(p.egr, 1.0), p.dpdtheta_bar_deg, if p.smoke_limited == Some(true) { "oui" } else { "" });
+            } } }
+        }
     }
     println!("\n{:10} | {:>8} {:>6} | {:>8} {:>6} | {:>6} {:>6} | {:>8} {:>6} | {:>8} {:>6} | {:>6} {:>6} | {:>6} {:>5}", "preset", "Nm sim", "à", "Nm réf", "à", "err%", "err.pt", "kW sim", "à", "kW réf", "à", "err%", "err.pt", "dB max", "bilan");
     let (mut st, mut sp, mut k) = (Vec::new(), Vec::new(), 0);
@@ -296,6 +305,7 @@ fn log(c: &EngineConfig, o: &HashMap<String, String>) -> Result<(), String> {
             let q = e.telemetry();
             println!("t {t:5.2} {} rpm {:6.0} inst {:6.0} MAP {:.2} air {:.4} lam {:5.2} masse {:6.1} mg carb {:5.2} mg film {:5.2} PMI {:6.2} pomp {:5.2} ratés {} brûlé {:.2} av {:5.1} ca50 {:5.1} résid {:.2} ind {:6.1} frot {:5.1} {}{}", if held { "D" } else { " " }, e.rpm_mean(), e.rpm(), e.map_pa() * 1e-5, e.idle_air(),
                 q.lambda, q.air_mass * 1e6, q.fuel_mass * 1e6, q.film_mass * 1e6, q.imep_bar, q.pmep_bar, e.cyl.iter().filter(|c| !c.telemetry().fired).count(), q.combustion_eff, q.ignition_deg, q.ca50, q.residual, e.indicated_torque(), e.friction_torque(), if e.fuel_cut() { "coupure " } else { "" }, if e.limiter_active() { "rupteur" } else { "" });
+            if let Some(x) = e.net.turbo() { println!("        turbo {:6.0} tr/min  sural. {:.2} bar  P3 {:.2}  ouv {:.2}  q {:.1} mg  rampe {:.0} bar  EGR {:.2}  Pmax {:.0}  0-10 % {:.1}°", x.state.rpm, (e.net.boost_pa().unwrap_or(0.0) - c.operating.ambient_pa) * 1e-5, x.state.p3 * 1e-5, x.state.opening, e.injected_mg(), e.rail_bar(), e.net.air.as_ref().and_then(|a| a.egr.as_ref()).map_or(0.0, |g| g.fraction), q.pmax_bar, e.cyl[0].telemetry().burn_delay_deg); }
         }
     }
     Ok(())

@@ -167,6 +167,8 @@ struct Carb {
 pub struct FuelDelivery {
     pub fuel: Fuel,
     pub system: FuelSystem,
+    /// Rampe commune (diesel) : remplace l'impulsion a debit constant.
+    pub rail: Option<crate::diesel::CommonRail>,
     diesel: bool,
     lambda_map: Map2,
     soi_map: Map2,
@@ -232,7 +234,7 @@ pub(crate) fn crossed(th0: f64, dth: f64, ev: f64) -> bool { dth > 0.0 && (ev - 
 pub(crate) fn advance(th0: f64, th1: f64) -> f64 { crate::valve::wrap(th1 - th0) }
 
 impl FuelDelivery {
-    pub fn new(cfg: &EngineConfig, _i: usize) -> Self {
+    pub fn new(cfg: &EngineConfig, i: usize) -> Self {
         let f = &cfg.fueling;
         let fuel = Fuel::by_id(&f.fuel);
         let n = cfg.cylinders.len().max(1) as f64;
@@ -274,6 +276,7 @@ impl FuelDelivery {
             }
         });
         FuelDelivery {
+            rail: crate::diesel::CommonRail::new(cfg, &fuel, i),
             fuel, system, diesel, lambda_map: f.lambda_map.clone(), soi_map: f.ignition_map.clone(),
             rate, eoi: (360.0 - eoi_before).rem_euclid(720.0), carb, p_ambient: cfg.operating.ambient_pa,
             air_evo: 0.0, recycled: 0.0,
@@ -291,7 +294,7 @@ impl FuelDelivery {
         match self.system { FuelSystem::PortInjection => COOL_PORT, FuelSystem::Carburetor => COOL_CARB, FuelSystem::DirectInjection => COOL_DIRECT }
     }
     /// Reste a injecter de l'impulsion en cours (kg).
-    pub fn pending(&self) -> f64 { self.pulse_left }
+    pub fn pending(&self) -> f64 { self.rail.as_ref().map_or(self.pulse_left, |r| r.pending()) }
     pub fn film_mass(&self) -> f64 { self.film }
     pub fn lambda_target(&self) -> f64 { self.lambda_target }
 
@@ -412,6 +415,12 @@ impl FuelDelivery {
     /// Liquide injecte directement dans le cylindre pendant le pas (kg).
     pub fn direct_step(&mut self, th0: f64, dth: f64, rpm: f64, ctl: &CylControl) -> f64 {
         if !self.is_direct() || dth <= 0.0 { return 0.0; }
+        if let Some(r) = &mut self.rail {
+            let m = r.step(th0, dth, rpm, ctl.load, ctl.fuel);
+            self.total += m;
+            self.duty = r.duration_deg / 45.0;
+            return m;
+        }
         if self.diesel {
             // quantite decidee a 300 deg avec l'air du cycle ; debut = carte d'avance
             if crossed(th0, dth, 300.0) {
@@ -456,6 +465,7 @@ impl FuelDelivery {
         self.p_ref = self.p_mean;
         self.external = self.external.and_then(|(m, k)| (k < 2).then_some((m, k + 1)));
         if self.diesel { self.external = None; }
+        if let Some(r) = &mut self.rail { r.air = trapped; }
     }
 
     /// Fin de cycle : correction lente (sonde lambda), bornee a +/-25 %, seulement si le cylindre a

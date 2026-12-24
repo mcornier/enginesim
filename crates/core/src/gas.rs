@@ -288,6 +288,8 @@ impl Grid {
         s.s(F::ir, i, (1.0 / w.rho) as f32);
     }
     pub fn set_wall(&mut self, i: usize, t: f64) { self.s.s(F::rtw, i, (R_GAS * t) as f32); }
+    /// Impose l'echange thermique d'une cellule (1/m), pour un faisceau d'echangeur.
+    pub fn set_exchange(&mut self, i: usize, k_heat: f64) { self.s.s(F::kh, i, (self.gamma * k_heat) as f32); }
     #[inline] pub fn cell(&self, i: usize) -> Prim {
         let s = &self.s;
         Prim { rho: s.g(F::r, i) as f64, u: s.g(F::u, i) as f64, p: s.g(F::p, i) as f64, yb: s.g(F::b, i) as f64, yf: s.g(F::f, i) as f64 }
