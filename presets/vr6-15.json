@@ -1,0 +1,514 @@
+{
+ "id": "vr6-15",
+ "name": "VR6 15° — Volkswagen 2.8 (AAA)",
+ "identity": {"maker": "Volkswagen", "engine_code": "AAA", "vehicle": "Golf VR6 / Corrado", "years": "1991-1998", "usage": "auto", "keywords": ["2792 cc", "2.8", "VR6", "V6 étroit", "15 degrés", "injection"]},
+ "reference": {
+  "engine": "VW VR6 2.8 AAA (Golf VR6, 1992)",
+  "displacement_cc": 2791.9,
+  "power_kw": 128,
+  "power_rpm": 5800,
+  "torque_nm": 240,
+  "torque_rpm": 4200,
+  "sources": [
+   "https://en.wikipedia.org/wiki/VR6",
+   "https://www.motor-car.net/vw-engines/item/13797-vw-vr6-engine"
+  ],
+  "notes": "Recoupé par recherche web : 81 x 90,3 (90,0 selon certaines sources), RV 10, désaxage 12,5 mm, ordre 1-5-3-6-2-4, 128 kW, 235-240 Nm à 4200. Non recoupé (connaissance générale, à vérifier) ou estimé : bielle 164, 2 soupapes par cylindre (39/34,3), signe du désaxage, calage : les manetons réels sont décalés de 22° (15° de V + correction du désaxage), la config donne les angles d'allumage (120° réguliers) et la cinématique avec désaxage restitue le décalage physique, bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie."
+ },
+ "ignition_kind": "spark",
+ "bore_mm": 81,
+ "stroke_mm": 90.3,
+ "rod_length_mm": 164,
+ "compression_ratio": 10,
+ "banks": [
+  {
+   "name": "Banc A (1-3-5)",
+   "angle_deg": -7.5,
+   "axis_offset_mm": -12.5
+  },
+  {
+   "name": "Banc B (2-4-6)",
+   "angle_deg": 7.5,
+   "axis_offset_mm": 12.5
+  }
+ ],
+ "cylinders": [
+  {
+   "bank": 0,
+   "crank_offset_deg": 352.5
+  },
+  {
+   "bank": 1,
+   "crank_offset_deg": 607.5
+  },
+  {
+   "bank": 0,
+   "crank_offset_deg": 112.5
+  },
+  {
+   "bank": 1,
+   "crank_offset_deg": 487.5
+  },
+  {
+   "bank": 0,
+   "crank_offset_deg": 232.5
+  },
+  {
+   "bank": 1,
+   "crank_offset_deg": 7.5
+  }
+ ],
+ "valvetrain": {
+  "intake": {
+   "count": 1,
+   "diameter_mm": 39,
+   "lift_mm": 9.9,
+   "open_deg": -4,
+   "close_deg": 40,
+   "ref_lift_mm": 1,
+   "flow_quality": 0.87,
+   "phaser": [],
+   "lift_curve": []
+  },
+  "exhaust": {
+   "count": 1,
+   "diameter_mm": 34.3,
+   "lift_mm": 9.9,
+   "open_deg": 35,
+   "close_deg": -1,
+   "ref_lift_mm": 1,
+   "flow_quality": 0.95,
+   "phaser": [],
+   "lift_curve": []
+  }
+ },
+ "intake": {
+  "layout": "plenum",
+  "runner": [
+   {
+    "length_mm": 290,
+    "d_in_mm": 42,
+    "d_out_mm": 40
+   },
+   {
+    "length_mm": 115,
+    "d_in_mm": 40,
+    "d_out_mm": 38
+   }
+  ],
+  "throttle_d_mm": 67,
+  "throttle_count": 1,
+  "plenum_l": 3.5,
+  "airbox_l": 6,
+  "snorkel": {
+   "length_mm": 450,
+   "d_in_mm": 72,
+   "d_out_mm": 72
+  }
+ },
+ "fueling": {
+  "system": "port_injection",
+  "fuel": "sp95",
+  "lambda_map": {
+   "rpm": [
+    700,
+    1500,
+    3000,
+    4500,
+    6500
+   ],
+   "load": [
+    0.15,
+    0.4,
+    0.7,
+    1
+   ],
+   "values": [
+    [
+     1,
+     1,
+     1,
+     1,
+     1
+    ],
+    [
+     1,
+     1,
+     1,
+     1,
+     1
+    ],
+    [
+     0.98,
+     1,
+     1,
+     0.98,
+     0.95
+    ],
+    [
+     0.92,
+     0.9,
+     0.88,
+     0.88,
+     0.87
+    ]
+   ]
+  },
+  "ignition_map": {
+   "rpm": [
+    700,
+    1500,
+    3000,
+    4500,
+    6500
+   ],
+   "load": [
+    0.15,
+    0.4,
+    0.7,
+    1
+   ],
+   "values": [
+    [
+     12,
+     28,
+     33,
+     36,
+     38
+    ],
+    [
+     11,
+     24,
+     29,
+     33,
+     35
+    ],
+    [
+     9,
+     19,
+     24,
+     29,
+     31
+    ],
+    [
+     8,
+     14,
+     19,
+     25,
+     28
+    ]
+   ]
+  },
+  "ignition_auto": true,
+  "injector": {
+   "flow_cc_min": 200,
+   "per_cylinder": 1,
+   "end_of_injection_deg": 420,
+   "rail_bar": 3
+  }
+ },
+ "exhaust": {
+  "nodes": [
+   {
+    "id": "col1",
+    "label": "Collecteur 1-3",
+    "kind": "junction"
+   },
+   {
+    "id": "col2",
+    "label": "Collecteur 4-6",
+    "kind": "junction"
+   },
+   {
+    "id": "y",
+    "label": "Liaison en Y",
+    "kind": "junction"
+   },
+   {
+    "id": "cat",
+    "label": "Catalyseur",
+    "kind": {
+     "chamber": {
+      "volume_l": 2.8
+     }
+    }
+   },
+   {
+    "id": "res",
+    "label": "Silencieux central",
+    "kind": {
+     "chamber": {
+      "volume_l": 6.8
+     }
+    }
+   },
+   {
+    "id": "sil",
+    "label": "Silencieux arrière",
+    "kind": {
+     "chamber": {
+      "volume_l": 18.1
+     }
+    }
+   },
+   {
+    "id": "o",
+    "label": "Sortie",
+    "kind": "outlet"
+   }
+  ],
+  "pipes": [
+   {
+    "id": "p1",
+    "label": "Primaire cyl. 1",
+    "from": {
+     "cylinder": 0
+    },
+    "to": "col1",
+    "segments": [
+     {
+      "length_mm": 80,
+      "d_in_mm": 35,
+      "d_out_mm": 35
+     },
+     {
+      "length_mm": 165,
+      "d_in_mm": 37,
+      "d_out_mm": 37
+     }
+    ],
+    "absorption": 0
+   },
+   {
+    "id": "p2",
+    "label": "Primaire cyl. 2",
+    "from": {
+     "cylinder": 1
+    },
+    "to": "col1",
+    "segments": [
+     {
+      "length_mm": 160,
+      "d_in_mm": 35,
+      "d_out_mm": 35
+     },
+     {
+      "length_mm": 165,
+      "d_in_mm": 37,
+      "d_out_mm": 37
+     }
+    ],
+    "absorption": 0
+   },
+   {
+    "id": "p3",
+    "label": "Primaire cyl. 3",
+    "from": {
+     "cylinder": 2
+    },
+    "to": "col1",
+    "segments": [
+     {
+      "length_mm": 80,
+      "d_in_mm": 35,
+      "d_out_mm": 35
+     },
+     {
+      "length_mm": 165,
+      "d_in_mm": 37,
+      "d_out_mm": 37
+     }
+    ],
+    "absorption": 0
+   },
+   {
+    "id": "p4",
+    "label": "Primaire cyl. 4",
+    "from": {
+     "cylinder": 3
+    },
+    "to": "col2",
+    "segments": [
+     {
+      "length_mm": 160,
+      "d_in_mm": 35,
+      "d_out_mm": 35
+     },
+     {
+      "length_mm": 165,
+      "d_in_mm": 37,
+      "d_out_mm": 37
+     }
+    ],
+    "absorption": 0
+   },
+   {
+    "id": "p5",
+    "label": "Primaire cyl. 5",
+    "from": {
+     "cylinder": 4
+    },
+    "to": "col2",
+    "segments": [
+     {
+      "length_mm": 80,
+      "d_in_mm": 35,
+      "d_out_mm": 35
+     },
+     {
+      "length_mm": 165,
+      "d_in_mm": 37,
+      "d_out_mm": 37
+     }
+    ],
+    "absorption": 0
+   },
+   {
+    "id": "p6",
+    "label": "Primaire cyl. 6",
+    "from": {
+     "cylinder": 5
+    },
+    "to": "col2",
+    "segments": [
+     {
+      "length_mm": 160,
+      "d_in_mm": 35,
+      "d_out_mm": 35
+     },
+     {
+      "length_mm": 165,
+      "d_in_mm": 37,
+      "d_out_mm": 37
+     }
+    ],
+    "absorption": 0
+   },
+   {
+    "id": "d1",
+    "label": "Descente 1-3",
+    "from": {
+     "node": "col1"
+    },
+    "to": "y",
+    "segments": [
+     {
+      "length_mm": 685,
+      "d_in_mm": 45,
+      "d_out_mm": 45
+     }
+    ],
+    "absorption": 0
+   },
+   {
+    "id": "d2",
+    "label": "Descente 4-6",
+    "from": {
+     "node": "col2"
+    },
+    "to": "y",
+    "segments": [
+     {
+      "length_mm": 685,
+      "d_in_mm": 45,
+      "d_out_mm": 45
+     }
+    ],
+    "absorption": 0
+   },
+   {
+    "id": "m0",
+    "label": "Tube avant",
+    "from": {
+     "node": "y"
+    },
+    "to": "cat",
+    "segments": [
+     {
+      "length_mm": 340,
+      "d_in_mm": 60,
+      "d_out_mm": 60
+     }
+    ],
+    "absorption": 0
+   },
+   {
+    "id": "m1",
+    "label": "Tube central",
+    "from": {
+     "node": "cat"
+    },
+    "to": "res",
+    "segments": [
+     {
+      "length_mm": 685,
+      "d_in_mm": 58,
+      "d_out_mm": 58
+     }
+    ],
+    "absorption": 0
+   },
+   {
+    "id": "m2",
+    "label": "Tube arrière",
+    "from": {
+     "node": "res"
+    },
+    "to": "sil",
+    "segments": [
+     {
+      "length_mm": 1365,
+      "d_in_mm": 58,
+      "d_out_mm": 58
+     }
+    ],
+    "absorption": 0.15
+   },
+   {
+    "id": "fin",
+    "label": "Embout",
+    "from": {
+     "node": "sil"
+    },
+    "to": "o",
+    "segments": [
+     {
+      "length_mm": 300,
+      "d_in_mm": 55,
+      "d_out_mm": 55
+     }
+    ],
+    "absorption": 0.3
+   }
+  ]
+ },
+ "materials": {
+  "piston": {
+   "material": "alu_cast"
+  },
+  "pin": {
+   "material": "steel_forged_light"
+  },
+  "rod": {
+   "material": "steel_forged_heavy"
+  },
+  "crankshaft": {
+   "material": "steel_forged_heavy"
+  },
+  "intake_valve": {
+   "material": "steel_forged_light"
+  },
+  "exhaust_valve": {
+   "material": "steel_forged_light"
+  },
+  "flywheel_mass_kg": 8.5,
+  "flywheel_diameter_mm": 250
+ },
+ "operating": {
+  "idle_rpm": 750,
+  "redline_rpm": 6300,
+  "limiter_rpm": 6500,
+  "extra_inertia": 0.04,
+  "friction_scale": 0.9500000000000001
+ }
+}

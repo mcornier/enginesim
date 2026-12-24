@@ -1,0 +1,467 @@
+{
+ "id": "i4-cbf1000",
+ "name": "4 cylindres en ligne 4-2-2 — Honda CBF1000 (SC58)",
+ "identity": {"maker": "Honda", "engine_code": "SC58", "vehicle": "CBF1000", "years": "2006-2009", "usage": "moto", "keywords": ["998 cc", "1000", "4 cylindres", "CBF1000FA", "4-2-2", "double silencieux", "routière", "injection"]},
+ "reference": {
+  "engine": "Honda CBF1000 / CBF1000A SC58 (2006-2009)",
+  "displacement_cc": 998.4,
+  "power_kw": 72,
+  "power_rpm": 8000,
+  "torque_nm": 93,
+  "torque_rpm": 6500,
+  "sources": [
+   "https://hondanews.eu/eu/en/motorcycles/media/pressreleases/34833/cbf1000-press-pack",
+   "https://en.wikipedia.org/wiki/Honda_CBF1000"
+  ],
+  "notes": "Recoupé par recherche web : dossier de presse Honda : 75 x 56,5, RV 11,0, papillons 36 mm, 72 kW à 8000, 93 Nm à 6500 ; Wikipédia : 4 en 2 d'origine (SC58), 4 en 1 à partir de 2010. Non recoupé (connaissance générale, à vérifier) ou estimé : appariement 1-2 / 3-4 sans liaison entre côtés (demande de l'utilisateur, non vérifié), ordre 1-2-4-3. La CBF1000FA (SC64, 2010+, 79 kW) a un silencieux unique et n'est PAS ce preset, bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux, volant et inertie."
+ },
+ "ignition_kind": "spark",
+ "bore_mm": 75,
+ "stroke_mm": 56.5,
+ "rod_length_mm": 102,
+ "compression_ratio": 11.0,
+ "banks": [
+  {
+   "name": "Ligne",
+   "angle_deg": 0
+  }
+ ],
+ "cylinders": [
+  {
+   "bank": 0,
+   "crank_offset_deg": 360
+  },
+  {
+   "bank": 0,
+   "crank_offset_deg": 180.0
+  },
+  {
+   "bank": 0,
+   "crank_offset_deg": 540.0
+  },
+  {
+   "bank": 0,
+   "crank_offset_deg": 0.0
+  }
+ ],
+ "valvetrain": {
+  "intake": {
+   "count": 2,
+   "diameter_mm": 30,
+   "lift_mm": 8.3,
+   "open_deg": 14,
+   "close_deg": 44,
+   "ref_lift_mm": 1.0,
+   "flow_quality": 1.0,
+   "phaser": [],
+   "lift_curve": []
+  },
+  "exhaust": {
+   "count": 2,
+   "diameter_mm": 24,
+   "lift_mm": 7.8,
+   "open_deg": 44,
+   "close_deg": 12,
+   "ref_lift_mm": 1.0,
+   "flow_quality": 1.0,
+   "phaser": [],
+   "lift_curve": []
+  }
+ },
+ "intake": {
+  "layout": "individual_throttles",
+  "runner": [
+   {
+    "length_mm": 90,
+    "d_in_mm": 46,
+    "d_out_mm": 37
+   },
+   {
+    "length_mm": 160,
+    "d_in_mm": 37,
+    "d_out_mm": 33
+   }
+  ],
+  "throttle_d_mm": 36,
+  "throttle_count": 1,
+  "plenum_l": 0.0,
+  "airbox_l": 10.0,
+  "snorkel": {
+   "length_mm": 200,
+   "d_in_mm": 80,
+   "d_out_mm": 80
+  }
+ },
+ "fueling": {
+  "system": "port_injection",
+  "fuel": "sp95",
+  "lambda_map": {
+   "rpm": [
+    800,
+    2000,
+    4000,
+    6000,
+    11500
+   ],
+   "load": [
+    0.15,
+    0.4,
+    0.7,
+    1.0
+   ],
+   "values": [
+    [
+     1.0,
+     1.0,
+     1.0,
+     1.0,
+     1.0
+    ],
+    [
+     1.0,
+     1.0,
+     1.0,
+     1.0,
+     1.0
+    ],
+    [
+     0.98,
+     1.0,
+     1.0,
+     0.98,
+     0.95
+    ],
+    [
+     0.92,
+     0.9,
+     0.88,
+     0.88,
+     0.87
+    ]
+   ]
+  },
+  "ignition_map": {
+   "rpm": [
+    800,
+    2000,
+    4000,
+    6000,
+    11500
+   ],
+   "load": [
+    0.15,
+    0.4,
+    0.7,
+    1.0
+   ],
+   "values": [
+    [
+     12,
+     28,
+     39,
+     42,
+     44
+    ],
+    [
+     11,
+     24,
+     35,
+     39,
+     41
+    ],
+    [
+     9,
+     19,
+     30,
+     35,
+     37
+    ],
+    [
+     8,
+     14,
+     25,
+     31,
+     34
+    ]
+   ]
+  },
+  "ignition_auto": true,
+  "injector": {
+   "flow_cc_min": 170,
+   "per_cylinder": 1,
+   "end_of_injection_deg": 420,
+   "rail_bar": 3.0
+  }
+ },
+ "exhaust": {
+  "nodes": [
+   {
+    "id": "colg",
+    "label": "Collecteur 2 en 1 gauche (1-2)",
+    "kind": "junction"
+   },
+   {
+    "id": "catg",
+    "label": "Catalyseur gauche (1-2)",
+    "kind": {
+     "chamber": {
+      "volume_l": 1.2
+     }
+    }
+   },
+   {
+    "id": "sg",
+    "label": "Silencieux gauche",
+    "kind": {
+     "chamber": {
+      "volume_l": 4.5
+     }
+    }
+   },
+   {
+    "id": "og",
+    "label": "Sortie gauche",
+    "kind": "outlet"
+   },
+   {
+    "id": "cold",
+    "label": "Collecteur 2 en 1 droit (3-4)",
+    "kind": "junction"
+   },
+   {
+    "id": "catd",
+    "label": "Catalyseur droit (3-4)",
+    "kind": {
+     "chamber": {
+      "volume_l": 1.2
+     }
+    }
+   },
+   {
+    "id": "sd",
+    "label": "Silencieux droit",
+    "kind": {
+     "chamber": {
+      "volume_l": 4.5
+     }
+    }
+   },
+   {
+    "id": "od",
+    "label": "Sortie droit",
+    "kind": "outlet"
+   }
+  ],
+  "pipes": [
+   {
+    "id": "p1",
+    "label": "Primaire cyl. 1",
+    "from": {
+     "cylinder": 0
+    },
+    "to": "colg",
+    "segments": [
+     {
+      "length_mm": 60,
+      "d_in_mm": 34,
+      "d_out_mm": 34
+     },
+     {
+      "length_mm": 480,
+      "d_in_mm": 35,
+      "d_out_mm": 35
+     }
+    ],
+    "absorption": 0.0
+   },
+   {
+    "id": "p2",
+    "label": "Primaire cyl. 2",
+    "from": {
+     "cylinder": 1
+    },
+    "to": "colg",
+    "segments": [
+     {
+      "length_mm": 60,
+      "d_in_mm": 34,
+      "d_out_mm": 34
+     },
+     {
+      "length_mm": 460,
+      "d_in_mm": 35,
+      "d_out_mm": 35
+     }
+    ],
+    "absorption": 0.0
+   },
+   {
+    "id": "dg",
+    "label": "Descente gauche (1-2)",
+    "from": {
+     "node": "colg"
+    },
+    "to": "catg",
+    "segments": [
+     {
+      "length_mm": 450,
+      "d_in_mm": 42,
+      "d_out_mm": 42
+     }
+    ],
+    "absorption": 0.0
+   },
+   {
+    "id": "mg",
+    "label": "Intermédiaire gauche",
+    "from": {
+     "node": "catg"
+    },
+    "to": "sg",
+    "segments": [
+     {
+      "length_mm": 350,
+      "d_in_mm": 42,
+      "d_out_mm": 42
+     }
+    ],
+    "absorption": 0.0
+   },
+   {
+    "id": "mg_s",
+    "label": "Embout gauche",
+    "from": {
+     "node": "sg"
+    },
+    "to": "og",
+    "segments": [
+     {
+      "length_mm": 260,
+      "d_in_mm": 40,
+      "d_out_mm": 40
+     }
+    ],
+    "absorption": 0.6
+   },
+   {
+    "id": "p3",
+    "label": "Primaire cyl. 3",
+    "from": {
+     "cylinder": 2
+    },
+    "to": "cold",
+    "segments": [
+     {
+      "length_mm": 60,
+      "d_in_mm": 34,
+      "d_out_mm": 34
+     },
+     {
+      "length_mm": 460,
+      "d_in_mm": 35,
+      "d_out_mm": 35
+     }
+    ],
+    "absorption": 0.0
+   },
+   {
+    "id": "p4",
+    "label": "Primaire cyl. 4",
+    "from": {
+     "cylinder": 3
+    },
+    "to": "cold",
+    "segments": [
+     {
+      "length_mm": 60,
+      "d_in_mm": 34,
+      "d_out_mm": 34
+     },
+     {
+      "length_mm": 480,
+      "d_in_mm": 35,
+      "d_out_mm": 35
+     }
+    ],
+    "absorption": 0.0
+   },
+   {
+    "id": "dd",
+    "label": "Descente droit (3-4)",
+    "from": {
+     "node": "cold"
+    },
+    "to": "catd",
+    "segments": [
+     {
+      "length_mm": 450,
+      "d_in_mm": 42,
+      "d_out_mm": 42
+     }
+    ],
+    "absorption": 0.0
+   },
+   {
+    "id": "md",
+    "label": "Intermédiaire droit",
+    "from": {
+     "node": "catd"
+    },
+    "to": "sd",
+    "segments": [
+     {
+      "length_mm": 350,
+      "d_in_mm": 42,
+      "d_out_mm": 42
+     }
+    ],
+    "absorption": 0.0
+   },
+   {
+    "id": "md_s",
+    "label": "Embout droit",
+    "from": {
+     "node": "sd"
+    },
+    "to": "od",
+    "segments": [
+     {
+      "length_mm": 260,
+      "d_in_mm": 40,
+      "d_out_mm": 40
+     }
+    ],
+    "absorption": 0.6
+   }
+  ]
+ },
+ "materials": {
+  "piston": {
+   "material": "alu_forged"
+  },
+  "pin": {
+   "material": "steel_forged_light"
+  },
+  "rod": {
+   "material": "steel_forged_light"
+  },
+  "crankshaft": {
+   "material": "steel_forged_heavy"
+  },
+  "intake_valve": {
+   "material": "steel_forged_light"
+  },
+  "exhaust_valve": {
+   "material": "steel_forged_light"
+  },
+  "flywheel_mass_kg": 4.2,
+  "flywheel_diameter_mm": 140
+ },
+ "operating": {
+  "idle_rpm": 1100,
+  "redline_rpm": 11000,
+  "limiter_rpm": 11500,
+  "extra_inertia": 0.008,
+  "friction_scale": 1.0
+ }
+}

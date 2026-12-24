@@ -1,0 +1,422 @@
+{
+ "id": "v2-90",
+ "name": "V2 90° — Ducati 1098",
+ "identity": {"maker": "Ducati", "engine_code": "Testastretta Evoluzione", "vehicle": "1098", "years": "2007-2009", "usage": "moto", "keywords": ["1099 cc", "V2", "L-twin", "bicylindre en V", "desmo", "desmodromique", "sportive", "injection"]},
+ "reference": {
+  "engine": "Ducati 1098 (Testastretta Evoluzione, 2007)",
+  "displacement_cc": 1099.2,
+  "power_kw": 119,
+  "power_rpm": 9750,
+  "torque_nm": 123,
+  "torque_rpm": 8000,
+  "sources": [
+   "https://en.wikipedia.org/wiki/Ducati_1098",
+   "https://motorcyclespecs.co.za/model/ducati/ducati_1098 07.htm"
+  ],
+  "notes": "Recoupé par recherche web : 104 x 64,7, soupapes 42/34, 119 kW à 9750, couple 122-123 Nm à 8000. Non recoupé (connaissance générale, à vérifier) ou estimé : bielle 124, RV 12,5, titane, intervalles 450/270 (maneton commun), bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie."
+ },
+ "ignition_kind": "spark",
+ "bore_mm": 104,
+ "stroke_mm": 64.7,
+ "rod_length_mm": 124,
+ "compression_ratio": 12.5,
+ "banks": [
+  {
+   "name": "Cylindre avant",
+   "angle_deg": -45
+  },
+  {
+   "name": "Cylindre arrière",
+   "angle_deg": 45
+  }
+ ],
+ "cylinders": [
+  {
+   "bank": 0,
+   "crank_offset_deg": 315
+  },
+  {
+   "bank": 1,
+   "crank_offset_deg": 675
+  }
+ ],
+ "valvetrain": {
+  "intake": {
+   "count": 2,
+   "diameter_mm": 42,
+   "lift_mm": 12.2,
+   "open_deg": 11,
+   "close_deg": 45,
+   "ref_lift_mm": 1,
+   "flow_quality": 1.1,
+   "phaser": [],
+   "lift_curve": []
+  },
+  "exhaust": {
+   "count": 2,
+   "diameter_mm": 34,
+   "lift_mm": 10.5,
+   "open_deg": 58,
+   "close_deg": 18,
+   "ref_lift_mm": 1,
+   "flow_quality": 0.99,
+   "phaser": [],
+   "lift_curve": []
+  }
+ },
+ "intake": {
+  "layout": "individual_throttles",
+  "runner": [
+   {
+    "length_mm": 100,
+    "d_in_mm": 66,
+    "d_out_mm": 56.5
+   },
+   {
+    "length_mm": 165,
+    "d_in_mm": 55,
+    "d_out_mm": 45.5
+   }
+  ],
+  "throttle_d_mm": 60,
+  "throttle_count": 1,
+  "plenum_l": 0,
+  "airbox_l": 9,
+  "snorkel": {
+   "length_mm": 180,
+   "d_in_mm": 111,
+   "d_out_mm": 111
+  }
+ },
+ "fueling": {
+  "system": "port_injection",
+  "fuel": "sp95",
+  "lambda_map": {
+   "rpm": [
+    800,
+    2000,
+    4000,
+    6000,
+    10700
+   ],
+   "load": [
+    0.15,
+    0.4,
+    0.7,
+    1
+   ],
+   "values": [
+    [
+     1,
+     1,
+     1,
+     1,
+     1
+    ],
+    [
+     1,
+     1,
+     1,
+     1,
+     1
+    ],
+    [
+     0.98,
+     1,
+     1,
+     0.98,
+     0.95
+    ],
+    [
+     0.92,
+     0.9,
+     0.88,
+     0.88,
+     0.87
+    ]
+   ]
+  },
+  "ignition_map": {
+   "rpm": [
+    800,
+    2000,
+    4000,
+    6000,
+    10700
+   ],
+   "load": [
+    0.15,
+    0.4,
+    0.7,
+    1
+   ],
+   "values": [
+    [
+     12,
+     28,
+     41,
+     44,
+     46
+    ],
+    [
+     11,
+     24,
+     37,
+     41,
+     43
+    ],
+    [
+     9,
+     19,
+     32,
+     37,
+     39
+    ],
+    [
+     8,
+     14,
+     27,
+     33,
+     36
+    ]
+   ]
+  },
+  "ignition_auto": true,
+  "injector": {
+   "flow_cc_min": 540,
+   "per_cylinder": 1,
+   "end_of_injection_deg": 420,
+   "rail_bar": 3
+  }
+ },
+ "exhaust": {
+  "nodes": [
+   {
+    "id": "col",
+    "label": "Collecteur 2 en 1",
+    "kind": "junction"
+   },
+   {
+    "id": "y",
+    "label": "Séparation sous selle",
+    "kind": "junction"
+   },
+   {
+    "id": "cat",
+    "label": "Chambre catalyseur",
+    "kind": {
+     "chamber": {
+      "volume_l": 3.8
+     }
+    }
+   },
+   {
+    "id": "sg",
+    "label": "Silencieux gauche",
+    "kind": {
+     "chamber": {
+      "volume_l": 3.8
+     }
+    }
+   },
+   {
+    "id": "og",
+    "label": "Sortie gauche",
+    "kind": "outlet"
+   },
+   {
+    "id": "sd",
+    "label": "Silencieux droit",
+    "kind": {
+     "chamber": {
+      "volume_l": 3.8
+     }
+    }
+   },
+   {
+    "id": "od",
+    "label": "Sortie droit",
+    "kind": "outlet"
+   }
+  ],
+  "pipes": [
+   {
+    "id": "p1",
+    "label": "Primaire cyl. 1",
+    "from": {
+     "cylinder": 0
+    },
+    "to": "col",
+    "segments": [
+     {
+      "length_mm": 90,
+      "d_in_mm": 52,
+      "d_out_mm": 52
+     },
+     {
+      "length_mm": 490,
+      "d_in_mm": 54,
+      "d_out_mm": 54
+     },
+     {
+      "length_mm": 535,
+      "d_in_mm": 59,
+      "d_out_mm": 59
+     }
+    ],
+    "absorption": 0
+   },
+   {
+    "id": "p2",
+    "label": "Primaire cyl. 2",
+    "from": {
+     "cylinder": 1
+    },
+    "to": "col",
+    "segments": [
+     {
+      "length_mm": 90,
+      "d_in_mm": 52,
+      "d_out_mm": 52
+     },
+     {
+      "length_mm": 450,
+      "d_in_mm": 54,
+      "d_out_mm": 54
+     },
+     {
+      "length_mm": 595,
+      "d_in_mm": 59,
+      "d_out_mm": 59
+     }
+    ],
+    "absorption": 0
+   },
+   {
+    "id": "mid",
+    "label": "Tube collecteur",
+    "from": {
+     "node": "col"
+    },
+    "to": "cat",
+    "segments": [
+     {
+      "length_mm": 165,
+      "d_in_mm": 60,
+      "d_out_mm": 60
+     }
+    ],
+    "absorption": 0
+   },
+   {
+    "id": "up",
+    "label": "Remontée",
+    "from": {
+     "node": "cat"
+    },
+    "to": "y",
+    "segments": [
+     {
+      "length_mm": 300,
+      "d_in_mm": 60,
+      "d_out_mm": 60
+     }
+    ],
+    "absorption": 0
+   },
+   {
+    "id": "mg",
+    "label": "Intermédiaire gauche",
+    "from": {
+     "node": "y"
+    },
+    "to": "sg",
+    "segments": [
+     {
+      "length_mm": 135,
+      "d_in_mm": 45,
+      "d_out_mm": 45
+     }
+    ],
+    "absorption": 0
+   },
+   {
+    "id": "mg_s",
+    "label": "Embout gauche",
+    "from": {
+     "node": "sg"
+    },
+    "to": "og",
+    "segments": [
+     {
+      "length_mm": 180,
+      "d_in_mm": 43,
+      "d_out_mm": 43
+     }
+    ],
+    "absorption": 0.55
+   },
+   {
+    "id": "md",
+    "label": "Intermédiaire droit",
+    "from": {
+     "node": "y"
+    },
+    "to": "sd",
+    "segments": [
+     {
+      "length_mm": 135,
+      "d_in_mm": 45,
+      "d_out_mm": 45
+     }
+    ],
+    "absorption": 0
+   },
+   {
+    "id": "md_s",
+    "label": "Embout droit",
+    "from": {
+     "node": "sd"
+    },
+    "to": "od",
+    "segments": [
+     {
+      "length_mm": 180,
+      "d_in_mm": 43,
+      "d_out_mm": 43
+     }
+    ],
+    "absorption": 0.55
+   }
+  ]
+ },
+ "materials": {
+  "piston": {
+   "material": "alu_forged"
+  },
+  "pin": {
+   "material": "steel_forged_light"
+  },
+  "rod": {
+   "material": "steel_forged_light"
+  },
+  "crankshaft": {
+   "material": "steel_forged_heavy"
+  },
+  "intake_valve": {
+   "material": "titanium"
+  },
+  "exhaust_valve": {
+   "material": "titanium"
+  },
+  "flywheel_mass_kg": 2.6,
+  "flywheel_diameter_mm": 130
+ },
+ "operating": {
+  "idle_rpm": 1350,
+  "redline_rpm": 10250,
+  "limiter_rpm": 10700,
+  "extra_inertia": 0.006,
+  "friction_scale": 0.85
+ }
+}

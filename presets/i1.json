@@ -1,0 +1,318 @@
+{
+ "id": "i1",
+ "name": "Monocylindre — KTM 690 LC4",
+ "identity": {"maker": "KTM", "engine_code": "LC4 690", "vehicle": "690 Duke R", "years": "2016-2019", "usage": "moto", "keywords": ["693 cc", "monocylindre", "mono", "gros mono", "supermotard", "roadster", "injection"]},
+ "reference": {
+  "engine": "KTM 690 Duke R (LC4, 2016)",
+  "displacement_cc": 692.7,
+  "power_kw": 55,
+  "power_rpm": 8000,
+  "torque_nm": 74,
+  "torque_rpm": 6500,
+  "sources": [
+   "https://www.motorcyclespecs.co.za/model/ktm/ktm_690_duke  16.htm",
+   "https://www.totalmotorcycle.com/motorcycles/2016/2016-KTM-690-Duke",
+   "https://en.wikipedia.org/wiki/KTM_690_Duke"
+  ],
+  "notes": "Recoupé par recherche web : alésage 105, course 80, RV 12,7, puissance ~55 kW (54-56 selon source), couple ~74-75 Nm. Non recoupé (connaissance générale, à vérifier) ou estimé : régimes de puissance/couple, bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie."
+ },
+ "ignition_kind": "spark",
+ "bore_mm": 105,
+ "stroke_mm": 80,
+ "rod_length_mm": 154,
+ "compression_ratio": 12.7,
+ "banks": [
+  {
+   "name": "Ligne",
+   "angle_deg": 0
+  }
+ ],
+ "cylinders": [
+  {
+   "bank": 0,
+   "crank_offset_deg": 360
+  }
+ ],
+ "valvetrain": {
+  "intake": {
+   "count": 2,
+   "diameter_mm": 42,
+   "lift_mm": 11.4,
+   "open_deg": 9,
+   "close_deg": 40,
+   "ref_lift_mm": 1,
+   "flow_quality": 1.09,
+   "phaser": [],
+   "lift_curve": []
+  },
+  "exhaust": {
+   "count": 2,
+   "diameter_mm": 34,
+   "lift_mm": 10.4,
+   "open_deg": 39,
+   "close_deg": 9,
+   "ref_lift_mm": 1,
+   "flow_quality": 1.09,
+   "phaser": [],
+   "lift_curve": []
+  }
+ },
+ "intake": {
+  "layout": "individual_throttles",
+  "runner": [
+   {
+    "length_mm": 135,
+    "d_in_mm": 60,
+    "d_out_mm": 52
+   },
+   {
+    "length_mm": 170,
+    "d_in_mm": 52,
+    "d_out_mm": 47.5
+   }
+  ],
+  "throttle_d_mm": 50,
+  "throttle_count": 1,
+  "plenum_l": 0,
+  "airbox_l": 6,
+  "snorkel": {
+   "length_mm": 140,
+   "d_in_mm": 75,
+   "d_out_mm": 75
+  }
+ },
+ "fueling": {
+  "system": "port_injection",
+  "fuel": "sp95",
+  "lambda_map": {
+   "rpm": [
+    800,
+    2000,
+    4000,
+    6000,
+    8900
+   ],
+   "load": [
+    0.15,
+    0.4,
+    0.7,
+    1
+   ],
+   "values": [
+    [
+     1,
+     1,
+     1,
+     1,
+     1
+    ],
+    [
+     1,
+     1,
+     1,
+     1,
+     1
+    ],
+    [
+     0.98,
+     1,
+     1,
+     0.98,
+     0.95
+    ],
+    [
+     0.92,
+     0.9,
+     0.88,
+     0.88,
+     0.87
+    ]
+   ]
+  },
+  "ignition_map": {
+   "rpm": [
+    800,
+    2000,
+    4000,
+    6000,
+    8900
+   ],
+   "load": [
+    0.15,
+    0.4,
+    0.7,
+    1
+   ],
+   "values": [
+    [
+     12,
+     28,
+     37,
+     40,
+     42
+    ],
+    [
+     11,
+     24,
+     33,
+     37,
+     39
+    ],
+    [
+     9,
+     19,
+     28,
+     33,
+     35
+    ],
+    [
+     8,
+     14,
+     23,
+     29,
+     32
+    ]
+   ]
+  },
+  "ignition_auto": true,
+  "injector": {
+   "flow_cc_min": 500,
+   "per_cylinder": 1,
+   "end_of_injection_deg": 420,
+   "rail_bar": 3
+  },
+  "spark_plugs": 2
+ },
+ "exhaust": {
+  "nodes": [
+   {
+    "id": "y",
+    "label": "Sortie de collecteur",
+    "kind": "junction"
+   },
+   {
+    "id": "cat",
+    "label": "Précatalyseur / chambre avant",
+    "kind": {
+     "chamber": {
+      "volume_l": 2.2
+     }
+    }
+   },
+   {
+    "id": "sil",
+    "label": "Silencieux ",
+    "kind": {
+     "chamber": {
+      "volume_l": 6.1
+     }
+    }
+   },
+   {
+    "id": "o",
+    "label": "Sortie ",
+    "kind": "outlet"
+   }
+  ],
+  "pipes": [
+   {
+    "id": "p1",
+    "label": "Primaire cyl. 1",
+    "from": {
+     "cylinder": 0
+    },
+    "to": "y",
+    "segments": [
+     {
+      "length_mm": 90,
+      "d_in_mm": 44,
+      "d_out_mm": 44
+     },
+     {
+      "length_mm": 760,
+      "d_in_mm": 43,
+      "d_out_mm": 43
+     }
+    ],
+    "absorption": 0
+   },
+   {
+    "id": "mid",
+    "label": "Tube intermédiaire",
+    "from": {
+     "node": "y"
+    },
+    "to": "cat",
+    "segments": [
+     {
+      "length_mm": 245,
+      "d_in_mm": 50,
+      "d_out_mm": 50
+     }
+    ],
+    "absorption": 0
+   },
+   {
+    "id": "fin",
+    "label": "Intermédiaire ",
+    "from": {
+     "node": "cat"
+    },
+    "to": "sil",
+    "segments": [
+     {
+      "length_mm": 160,
+      "d_in_mm": 50,
+      "d_out_mm": 50
+     }
+    ],
+    "absorption": 0
+   },
+   {
+    "id": "fin_s",
+    "label": "Embout ",
+    "from": {
+     "node": "sil"
+    },
+    "to": "o",
+    "segments": [
+     {
+      "length_mm": 220,
+      "d_in_mm": 48,
+      "d_out_mm": 48
+     }
+    ],
+    "absorption": 0.7
+   }
+  ]
+ },
+ "materials": {
+  "piston": {
+   "material": "alu_forged"
+  },
+  "pin": {
+   "material": "steel_forged_light"
+  },
+  "rod": {
+   "material": "steel_forged_light"
+  },
+  "crankshaft": {
+   "material": "steel_forged_heavy"
+  },
+  "intake_valve": {
+   "material": "titanium"
+  },
+  "exhaust_valve": {
+   "material": "steel_forged_light"
+  },
+  "flywheel_mass_kg": 2.4,
+  "flywheel_diameter_mm": 130
+ },
+ "operating": {
+  "idle_rpm": 1600,
+  "redline_rpm": 8500,
+  "limiter_rpm": 8900,
+  "extra_inertia": 0.004,
+  "friction_scale": 0.88
+ }
+}

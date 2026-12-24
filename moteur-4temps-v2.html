@@ -1,0 +1,4163 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simulateur Moteur 4 Temps - Pro</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script>
+    // GIF Encoder avec couleurs et transparence
+    class GIFEncoder {
+        constructor(width, height) {
+            this.width = width;
+            this.height = height;
+            this.frames = [];
+            this.delay = 50;
+            this.transparent = true;
+            this.transparentIndex = 0;
+            this.palette = this.createPalette();
+        }
+        
+        createPalette() {
+            // Palette 256 couleurs optimisée pour notre rendu
+            const palette = [];
+            
+            // Index 0 = transparent (noir)
+            palette.push([0, 0, 0]);
+            
+            // Gris (indices 1-63) pour le métal
+            for (let i = 1; i < 64; i++) {
+                const v = Math.round((i / 63) * 200);
+                palette.push([v, v, v]);
+            }
+            
+            // Orange/Rouge (indices 64-127) pour la combustion
+            for (let i = 0; i < 64; i++) {
+                const t = i / 63;
+                const r = Math.round(255);
+                const g = Math.round(t * 200);
+                const b = Math.round(t * 50);
+                palette.push([r, g, b]);
+            }
+            
+            // Jaune/Blanc chaud (indices 128-191) pour les flammes
+            for (let i = 0; i < 64; i++) {
+                const t = i / 63;
+                const r = 255;
+                const g = Math.round(200 + t * 55);
+                const b = Math.round(50 + t * 200);
+                palette.push([r, g, b]);
+            }
+            
+            // Gris bleuté (indices 192-255) pour les reflets
+            for (let i = 0; i < 64; i++) {
+                const t = i / 63;
+                const v = Math.round(50 + t * 150);
+                palette.push([v, v, Math.min(255, v + 20)]);
+            }
+            
+            return palette;
+        }
+        
+        setDelay(ms) { this.delay = ms; }
+        setTransparent(val) { this.transparent = val; }
+        
+        addFrame(canvas) {
+            const ctx = canvas.getContext('2d');
+            const imageData = ctx.getImageData(0, 0, this.width, this.height);
+            this.frames.push({ data: imageData.data, delay: this.delay });
+        }
+        
+        finish() {
+            return this.encode();
+        }
+        
+        encode() {
+            const stream = [];
+            
+            // Header
+            this.writeString(stream, 'GIF89a');
+            
+            // Logical Screen Descriptor
+            this.writeLittleEndian(stream, this.width);
+            this.writeLittleEndian(stream, this.height);
+            stream.push(0xF7); // Global Color Table Flag, 256 colors
+            stream.push(0);    // Background color
+            stream.push(0);    // Pixel aspect ratio
+            
+            // Global Color Table
+            for (let i = 0; i < 256; i++) {
+                const c = this.palette[i] || [0, 0, 0];
+                stream.push(c[0], c[1], c[2]);
+            }
+            
+            // Netscape Extension for looping
+            stream.push(0x21, 0xFF, 0x0B);
+            this.writeString(stream, 'NETSCAPE2.0');
+            stream.push(0x03, 0x01, 0x00, 0x00, 0x00);
+            
+            // Add frames
+            for (const frame of this.frames) {
+                this.addFrameData(stream, frame);
+            }
+            
+            // Trailer
+            stream.push(0x3B);
+            
+            return new Blob([new Uint8Array(stream)], { type: 'image/gif' });
+        }
+        
+        addFrameData(stream, frame) {
+            // Graphics Control Extension
+            stream.push(0x21, 0xF9, 0x04);
+            const disposalAndTransp = this.transparent ? 0x09 : 0x04;
+            stream.push(disposalAndTransp);
+            this.writeLittleEndian(stream, Math.round(frame.delay / 10));
+            stream.push(this.transparent ? this.transparentIndex : 0x00);
+            stream.push(0x00);
+            
+            // Image Descriptor
+            stream.push(0x2C);
+            this.writeLittleEndian(stream, 0);
+            this.writeLittleEndian(stream, 0);
+            this.writeLittleEndian(stream, this.width);
+            this.writeLittleEndian(stream, this.height);
+            stream.push(0x00);
+            
+            // LZW
+            const minCodeSize = 8;
+            stream.push(minCodeSize);
+            
+            const indexed = this.quantize(frame.data);
+            const compressed = this.lzwEncode(indexed, minCodeSize);
+            
+            let offset = 0;
+            while (offset < compressed.length) {
+                const blockSize = Math.min(255, compressed.length - offset);
+                stream.push(blockSize);
+                for (let i = 0; i < blockSize; i++) {
+                    stream.push(compressed[offset++]);
+                }
+            }
+            stream.push(0x00);
+        }
+        
+        findClosestColor(r, g, b) {
+            let bestIdx = 1;
+            let bestDist = Infinity;
+            
+            for (let i = 1; i < this.palette.length; i++) {
+                const [pr, pg, pb] = this.palette[i];
+                const dr = r - pr;
+                const dg = g - pg;
+                const db = b - pb;
+                const dist = dr*dr + dg*dg + db*db;
+                
+                if (dist < bestDist) {
+                    bestDist = dist;
+                    bestIdx = i;
+                }
+            }
+            return bestIdx;
+        }
+        
+        quantize(data) {
+            const indexed = new Uint8Array(this.width * this.height);
+            for (let i = 0; i < indexed.length; i++) {
+                const r = data[i * 4];
+                const g = data[i * 4 + 1];
+                const b = data[i * 4 + 2];
+                const a = data[i * 4 + 3];
+                
+                if (this.transparent && a < 128) {
+                    indexed[i] = this.transparentIndex;
+                } else {
+                    indexed[i] = this.findClosestColor(r, g, b);
+                }
+            }
+            return indexed;
+        }
+        
+        lzwEncode(data, minCodeSize) {
+            const clearCode = 1 << minCodeSize;
+            const eoiCode = clearCode + 1;
+            let codeSize = minCodeSize + 1;
+            let nextCode = eoiCode + 1;
+            const maxCode = 4096;
+            
+            const output = [];
+            let bitBuffer = 0;
+            let bitCount = 0;
+            
+            const emit = (code) => {
+                bitBuffer |= code << bitCount;
+                bitCount += codeSize;
+                while (bitCount >= 8) {
+                    output.push(bitBuffer & 0xFF);
+                    bitBuffer >>= 8;
+                    bitCount -= 8;
+                }
+            };
+            
+            let dictionary = new Map();
+            const resetDictionary = () => {
+                dictionary.clear();
+                for (let i = 0; i < clearCode; i++) {
+                    dictionary.set(String.fromCharCode(i), i);
+                }
+                nextCode = eoiCode + 1;
+                codeSize = minCodeSize + 1;
+            };
+            
+            resetDictionary();
+            emit(clearCode);
+            
+            let current = String.fromCharCode(data[0]);
+            
+            for (let i = 1; i < data.length; i++) {
+                const char = String.fromCharCode(data[i]);
+                const combined = current + char;
+                
+                if (dictionary.has(combined)) {
+                    current = combined;
+                } else {
+                    emit(dictionary.get(current));
+                    
+                    if (nextCode < maxCode) {
+                        dictionary.set(combined, nextCode++);
+                        if (nextCode > (1 << codeSize) && codeSize < 12) {
+                            codeSize++;
+                        }
+                    } else {
+                        emit(clearCode);
+                        resetDictionary();
+                    }
+                    
+                    current = char;
+                }
+            }
+            
+            emit(dictionary.get(current));
+            emit(eoiCode);
+            
+            if (bitCount > 0) {
+                output.push(bitBuffer & 0xFF);
+            }
+            
+            return output;
+        }
+        
+        writeString(stream, str) {
+            for (let i = 0; i < str.length; i++) {
+                stream.push(str.charCodeAt(i));
+            }
+        }
+        
+        writeLittleEndian(stream, val) {
+            stream.push(val & 0xFF);
+            stream.push((val >> 8) & 0xFF);
+        }
+    }
+    </script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Rajdhani:wght@300;500;700&display=swap');
+        
+        :root { 
+            --accent: #00d4ff; 
+            --fire: #ff5500; 
+            --fire-glow: #ff8800;
+            --bg-dark: #0a0a0f;
+            --card-bg: #12121a;
+        }
+        
+        body { 
+            margin: 0; 
+            padding: 0; 
+            display: flex; 
+            flex-direction: column; 
+            height: 100vh; 
+            font-family: 'Rajdhani', sans-serif; 
+            background: var(--bg-dark); 
+            color: #eee; 
+            overflow: hidden; 
+        }
+        
+        #canvas-container { 
+            flex: 1; 
+            position: relative; 
+            min-height: 50%; 
+            border-bottom: 2px solid #1a1a2a; 
+            background: radial-gradient(ellipse at center, #0f0f1a 0%, #050508 100%);
+        }
+        canvas { display: block; width: 100%; height: 100%; }
+
+        #ui { 
+            height: 400px; 
+            background: linear-gradient(180deg, #0d0d14 0%, #080810 100%);
+            overflow-y: auto; 
+            padding: 20px; 
+            display: flex; 
+            flex-direction: column;
+            gap: 15px;
+            box-shadow: 0 -10px 40px rgba(0,0,0,0.8);
+            z-index: 100;
+        }
+
+        .header-controls { 
+            display: flex; 
+            align-items: center; 
+            gap: 20px; 
+            border-bottom: 1px solid #222; 
+            padding-bottom: 15px; 
+        }
+        
+        .cylinders-grid { 
+            display: grid; 
+            grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); 
+            gap: 15px; 
+        }
+
+        .cyl-card { 
+            background: var(--card-bg); 
+            padding: 18px; 
+            border-radius: 12px; 
+            border: 1px solid #1a1a2a;
+            border-top: 3px solid #333; 
+            transition: all 0.15s ease-out;
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .cyl-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: radial-gradient(circle at top center, transparent 0%, transparent 100%);
+            pointer-events: none;
+            transition: all 0.2s ease-out;
+        }
+        
+        .cyl-card.firing { 
+            border-top-color: var(--fire); 
+            box-shadow: 0 0 30px rgba(255, 85, 0, 0.3), inset 0 0 20px rgba(255, 85, 0, 0.1);
+        }
+        
+        .cyl-card.firing::before {
+            background: radial-gradient(circle at top center, rgba(255, 85, 0, 0.15) 0%, transparent 70%);
+        }
+        
+        .control-group { margin-bottom: 12px; }
+        
+        label { 
+            display: block; 
+            font-size: 0.85rem; 
+            color: #666; 
+            margin-bottom: 6px; 
+            font-weight: 500;
+            letter-spacing: 0.5px;
+        }
+        
+        input[type="range"] { 
+            width: 100%; 
+            height: 6px;
+            background: #1a1a2a; 
+            border-radius: 3px;
+            outline: none;
+            -webkit-appearance: none;
+        }
+        
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 16px;
+            height: 16px;
+            background: var(--accent);
+            border-radius: 50%;
+            cursor: pointer;
+            box-shadow: 0 0 10px rgba(0, 212, 255, 0.5);
+        }
+        
+        select { 
+            width: 100%; 
+            background: #1a1a2a; 
+            color: #fff; 
+            border: 1px solid #333; 
+            border-radius: 6px; 
+            padding: 8px 12px;
+            font-family: 'Rajdhani', sans-serif;
+            font-size: 0.9rem;
+            cursor: pointer;
+        }
+        
+        button { 
+            background: linear-gradient(135deg, #1a1a2a 0%, #0d0d14 100%);
+            color: white; 
+            border: 1px solid var(--accent); 
+            padding: 10px 18px; 
+            border-radius: 6px; 
+            cursor: pointer; 
+            transition: all 0.2s;
+            font-family: 'Rajdhani', sans-serif;
+            font-weight: 600;
+            letter-spacing: 0.5px;
+        }
+        
+        button:hover { 
+            background: var(--accent); 
+            color: #000;
+            box-shadow: 0 0 20px rgba(0, 212, 255, 0.4);
+        }
+        
+        .val { 
+            color: var(--accent); 
+            font-weight: 700; 
+            float: right;
+            font-family: 'Orbitron', monospace;
+        }
+        
+        h3 { 
+            margin: 0; 
+            font-size: 1.1rem; 
+            color: var(--accent);
+            font-family: 'Orbitron', monospace;
+            font-weight: 700;
+            letter-spacing: 1px;
+        }
+        
+        .cycle-info { 
+            position: absolute; 
+            top: 15px; 
+            right: 15px; 
+            background: rgba(10, 10, 15, 0.9); 
+            padding: 15px 20px; 
+            border-radius: 10px; 
+            font-family: 'Orbitron', monospace;
+            font-size: 0.9rem;
+            border: 1px solid #222; 
+            pointer-events: none;
+            backdrop-filter: blur(10px);
+        }
+        
+        .cycle-info span {
+            color: var(--accent);
+            font-weight: 700;
+        }
+        
+        .phase-indicator {
+            position: absolute;
+            top: 15px;
+            left: 15px;
+            background: rgba(10, 10, 15, 0.9);
+            padding: 12px 18px;
+            border-radius: 10px;
+            font-family: 'Orbitron', monospace;
+            font-size: 0.8rem;
+            border: 1px solid #222;
+            pointer-events: none;
+            backdrop-filter: blur(10px);
+        }
+        
+        .phase-dot {
+            display: inline-block;
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            margin-right: 8px;
+            vertical-align: middle;
+        }
+        
+        .phase-admission { background: #3498db; }
+        .phase-compression { background: #9b59b6; }
+        .phase-detente { background: #e67e22; box-shadow: 0 0 10px #e67e22; }
+        .phase-echappement { background: #8b4513; }
+
+        .cyl-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 12px;
+        }
+        
+        .cyl-title {
+            font-family: 'Orbitron', monospace;
+            font-size: 0.9rem;
+            color: #888;
+        }
+        
+        .cyl-phase {
+            font-size: 0.75rem;
+            padding: 4px 10px;
+            border-radius: 20px;
+            background: #1a1a2a;
+            color: #666;
+            font-weight: 600;
+            letter-spacing: 0.5px;
+            transition: all 0.2s;
+        }
+        
+        .cyl-phase.phase-admission { background: rgba(52, 152, 219, 0.2); color: #3498db; }
+        .cyl-phase.phase-compression { background: rgba(155, 89, 182, 0.2); color: #9b59b6; }
+        .cyl-phase.phase-detente { background: rgba(230, 126, 34, 0.3); color: #e67e22; }
+        .cyl-phase.phase-echappement { background: rgba(139, 69, 19, 0.2); color: #a0522d; }
+        
+        .banks-section {
+            display: flex;
+            gap: 15px;
+            flex-wrap: wrap;
+            padding: 15px;
+            background: rgba(0, 212, 255, 0.05);
+            border-radius: 10px;
+            border: 1px solid #1a2a3a;
+        }
+        
+        .bank-card {
+            background: #1a1a2a;
+            padding: 12px 18px;
+            border-radius: 8px;
+            border-left: 3px solid var(--accent);
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            min-width: 250px;
+        }
+        
+        .bank-card .bank-name {
+            font-family: 'Orbitron', monospace;
+            font-size: 0.85rem;
+            color: var(--accent);
+            min-width: 70px;
+        }
+        
+        .bank-card input[type="range"] {
+            flex: 1;
+            min-width: 100px;
+        }
+        
+        .bank-controls {
+            display: flex;
+            gap: 8px;
+            align-items: center;
+        }
+        
+        .bank-controls button {
+            padding: 5px 10px;
+            font-size: 0.8rem;
+        }
+        
+        .bank-angle-val {
+            font-family: 'Orbitron', monospace;
+            color: var(--accent);
+            min-width: 45px;
+            text-align: right;
+        }
+        
+        .cyl-bank-select {
+            margin-top: 8px;
+            padding-top: 8px;
+            border-top: 1px solid #222;
+        }
+        
+        .export-btn {
+            background: linear-gradient(135deg, #1a2a1a 0%, #0d140d 100%) !important;
+            border-color: #44ff88 !important;
+        }
+        
+        .export-btn:hover {
+            background: #44ff88 !important;
+            color: #000 !important;
+        }
+        
+        .export-modal {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.9);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 1000;
+            gap: 20px;
+        }
+        
+        .export-modal.hidden {
+            display: none;
+        }
+        
+        .export-preview {
+            border: 2px solid var(--accent);
+            border-radius: 8px;
+            background: repeating-conic-gradient(#222 0% 25%, #333 0% 50%) 50% / 16px 16px;
+        }
+        
+        .export-progress {
+            width: 512px;
+            height: 8px;
+            background: #222;
+            border-radius: 4px;
+            overflow: hidden;
+        }
+        
+        .export-progress-bar {
+            height: 100%;
+            background: linear-gradient(90deg, var(--accent), #44ff88);
+            width: 0%;
+            transition: width 0.1s;
+        }
+        
+        .export-status {
+            font-family: 'Orbitron', monospace;
+            color: var(--accent);
+            font-size: 0.9rem;
+        }
+        
+        .export-cancel {
+            margin-top: 10px;
+        }
+        
+        .preset-select {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+        
+        .preset-select select {
+            background: #1a1a2a;
+            color: var(--accent);
+            border: 1px solid var(--accent);
+            border-radius: 6px;
+            padding: 8px 12px;
+            font-family: 'Rajdhani', sans-serif;
+            font-weight: 600;
+            cursor: pointer;
+            min-width: 150px;
+        }
+        
+        .preset-select select:hover {
+            background: #2a2a3a;
+        }
+        
+        .preset-select select optgroup {
+            background: #1a1a2a;
+            color: #888;
+        }
+        
+        .preset-select select option {
+            background: #1a1a2a;
+            color: #fff;
+        }
+        
+        .firing-dial {
+            position: absolute;
+            bottom: 15px;
+            left: 15px;
+            width: 190px;
+            height: 190px;
+            background: rgba(255, 255, 255, 0.92);
+            border: 1px solid var(--line);
+            border-radius: 50%;
+            backdrop-filter: blur(10px);
+            pointer-events: none;
+        }
+        
+        .firing-dial svg { display: block; }
+        
+        .dial-label {
+            font-family: 'Orbitron', monospace;
+            font-size: 8px;
+            fill: #555;
+        }
+        
+        .dial-cyl-num {
+            font-family: 'Orbitron', monospace;
+            font-size: 8px;
+            fill: #ccc;
+            text-anchor: middle;
+            dominant-baseline: central;
+        }
+        
+        .app-title { display: flex; flex-direction: column; gap: 2px; min-width: 170px; }
+        
+        .arch-readout {
+            font-family: 'Orbitron', monospace;
+            font-size: 0.62rem;
+            color: #4a5568;
+            letter-spacing: 0.5px;
+            max-width: 220px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        
+        #ui::-webkit-scrollbar { width: 8px; }
+        #ui::-webkit-scrollbar-track { background: #0a0a10; }
+        #ui::-webkit-scrollbar-thumb { background: #1f2533; border-radius: 4px; }
+        #ui::-webkit-scrollbar-thumb:hover { background: #2a3244; }
+        
+        input[type="range"]::-moz-range-thumb {
+            width: 16px; height: 16px;
+            background: var(--accent);
+            border: none; border-radius: 50%;
+            cursor: pointer;
+            box-shadow: 0 0 10px rgba(0, 212, 255, 0.5);
+        }
+        
+        .audio-control input[type="range"]::-moz-range-thumb {
+            background: var(--fire-glow);
+            box-shadow: 0 0 10px rgba(255, 136, 0, 0.5);
+        }
+        
+        .engine-panel {
+            background: rgba(0, 212, 255, 0.04);
+            border-color: #15202a;
+        }
+        
+        .engine-panel .val { color: var(--accent); }
+        
+        .engine-panel input[type="range"]::-webkit-slider-thumb { background: var(--accent); box-shadow: 0 0 10px rgba(0,212,255,0.5); }
+        .engine-panel input[type="range"]::-moz-range-thumb { background: var(--accent); box-shadow: 0 0 10px rgba(0,212,255,0.5); }
+        
+        .sync-check {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            color: #ccc;
+            font-size: 0.9rem;
+            font-weight: 600;
+            cursor: pointer;
+            white-space: nowrap;
+            margin: 0;
+            padding-bottom: 8px;
+        }
+        
+        .sync-check input { accent-color: var(--fire-glow); width: 16px; height: 16px; cursor: pointer; }
+        
+        .curves-panel {
+            flex-direction: column;
+            align-items: stretch;
+            gap: 8px;
+        }
+        
+        .curves-info {
+            font-family: 'Orbitron', monospace;
+            font-size: 0.68rem;
+            color: #8892a8;
+            letter-spacing: 0.4px;
+        }
+        
+        .curves-nav {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+        
+        .curves-nav button { padding: 3px 12px; font-size: 0.75rem; }
+        
+        .curves-nav span {
+            font-family: 'Orbitron', monospace;
+            font-size: 0.72rem;
+            color: #ccc;
+            letter-spacing: 0.5px;
+            flex: 1;
+            text-align: center;
+        }
+        
+        .curves-info b { color: var(--accent); font-weight: 700; }
+        .curves-info em { color: var(--fire-glow); font-style: normal; }
+        
+        #curves-canvas { width: 100%; height: auto; display: block; border-radius: 6px; }
+        
+        .seq-btn { border-color: var(--fire); }
+        .seq-btn:hover { background: var(--fire); box-shadow: 0 0 20px rgba(255, 85, 0, 0.4); }
+        
+        .seq-modal {
+            position: fixed; inset: 0;
+            background: rgba(0, 0, 0, 0.82);
+            display: flex; align-items: center; justify-content: center;
+            z-index: 900;
+            backdrop-filter: blur(4px);
+        }
+        .seq-modal.hidden { display: none; }
+        
+        .seq-box {
+            position: relative;
+            background: linear-gradient(180deg, #11131c 0%, #0a0b12 100%);
+            border: 1px solid #232a3a;
+            border-radius: 16px;
+            padding: 28px 32px 24px;
+            display: flex; flex-direction: column; align-items: center; gap: 16px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.7);
+        }
+        
+        .seq-close {
+            position: absolute; top: 10px; right: 10px;
+            padding: 4px 10px; border-color: #333; color: #888;
+        }
+        
+        .seq-status {
+            font-family: 'Orbitron', monospace;
+            font-size: 0.85rem;
+            color: var(--accent);
+            min-height: 1.2em;
+        }
+        
+        .seq-buttons { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+        .seq-buttons button.active { background: var(--fire-glow); color: #000; }
+        .seq-stop { border-color: var(--fire); }
+        
+        .tacho-num { font-family: 'Orbitron', monospace; fill: #8892a8; font-size: 13px; text-anchor: middle; }
+        .tacho-rpm { font-family: 'Orbitron', monospace; fill: #fff; font-size: 26px; font-weight: 700; text-anchor: middle; }
+        .tacho-gear { font-family: 'Orbitron', monospace; fill: var(--fire-glow); font-size: 20px; font-weight: 700; text-anchor: middle; }
+        .tacho-unit { font-family: 'Rajdhani', sans-serif; fill: #555; font-size: 10px; text-anchor: middle; }
+        
+        @media (prefers-reduced-motion: reduce) {
+            .cyl-card, .cyl-phase, button, .export-progress-bar { transition: none; }
+        }
+        
+        .audio-panel {
+            display: flex;
+            align-items: flex-end;
+            gap: 20px;
+            padding: 12px 15px;
+            background: rgba(255, 136, 0, 0.05);
+            border: 1px solid #2a1f15;
+            border-radius: 10px;
+            flex-wrap: wrap;
+        }
+        
+        .audio-panel button {
+            border-color: var(--fire-glow);
+            min-width: 170px;
+        }
+        
+        .audio-panel button:hover {
+            background: var(--fire-glow);
+            box-shadow: 0 0 20px rgba(255, 136, 0, 0.4);
+        }
+        
+        .audio-panel button.audio-on {
+            background: var(--fire-glow);
+            color: #000;
+            box-shadow: 0 0 20px rgba(255, 136, 0, 0.5);
+        }
+        
+        .audio-control {
+            flex: 1;
+            min-width: 160px;
+            max-width: 260px;
+        }
+        
+        .audio-control .val { color: var(--fire-glow); }
+        
+        .audio-control input[type="range"]::-webkit-slider-thumb {
+            background: var(--fire-glow);
+            box-shadow: 0 0 10px rgba(255, 136, 0, 0.5);
+        }
+
+        /* ============ THÈME CLAIR "NOTICE D'INGÉNIERIE" ============ */
+        :root {
+            --accent: #e10600;
+            --fire: #e10600;
+            --fire-glow: #e10600;
+            --ink: #16181d;
+            --muted: #8b93a1;
+            --card: #ffffff;
+            --line: #d8dbe0;
+            --page: #e9ebef;
+        }
+        body { background: var(--page); color: var(--ink); }
+        #canvas-container { background: radial-gradient(ellipse at center, #f2f3f6 0%, #e2e4e9 100%); }
+        #ui { background: linear-gradient(180deg, #f4f5f7 0%, #eceef2 100%); border-left: 1px solid var(--line); }
+        .header-controls, .audio-panel, .engine-panel, .curves-panel {
+            background: var(--card);
+            border: 1px solid var(--line);
+            box-shadow: 0 2px 10px rgba(20, 25, 35, 0.06);
+            border-radius: 6px;
+        }
+        h3, label { color: var(--muted) !important; text-transform: uppercase; letter-spacing: 1px; }
+        .val { color: var(--accent) !important; }
+        select, button {
+            background: var(--card) !important;
+            color: var(--ink) !important;
+            border: 1px solid #c7ccd4 !important;
+            border-radius: 4px !important;
+            box-shadow: none !important;
+        }
+        button:hover { background: var(--ink) !important; color: #fff !important; border-color: var(--ink) !important; }
+        button.audio-on, .seq-buttons button.active { background: var(--accent) !important; color: #fff !important; border-color: var(--accent) !important; }
+        .preset-select select option { background: #fff; color: var(--ink); }
+        input[type="range"] { background: transparent; }
+        input[type="range"]::-webkit-slider-runnable-track { background: #d8dbe0; height: 4px; border-radius: 2px; }
+        input[type="range"]::-moz-range-track { background: #d8dbe0; height: 4px; border-radius: 2px; }
+        input[type="range"]::-webkit-slider-thumb { background: var(--accent) !important; box-shadow: none !important; margin-top: -6px; }
+        input[type="range"]::-moz-range-thumb { background: var(--accent) !important; box-shadow: none !important; }
+        .cyl-card, .bank-card {
+            background: var(--card) !important;
+            border: 1px solid var(--line) !important;
+            box-shadow: 0 1px 6px rgba(20, 25, 35, 0.05);
+        }
+        .cyl-card.firing { border-color: var(--accent) !important; box-shadow: 0 0 0 1px var(--accent), 0 2px 12px rgba(225, 6, 0, 0.18) !important; }
+        .cyl-card.tracked { outline: 2px solid var(--ink); outline-offset: 1px; }
+        .cyl-header { color: var(--ink); }
+        .cycle-info, .firing-dial, .phase-indicator {
+            background: rgba(255, 255, 255, 0.92) !important;
+            border: 1px solid var(--line) !important;
+            color: var(--ink) !important;
+            backdrop-filter: blur(8px);
+            box-shadow: 0 2px 12px rgba(20, 25, 35, 0.08);
+        }
+        .cycle-info { border-radius: 6px; font-family: 'Rajdhani', sans-serif; }
+        .hud-big {
+            font-family: 'Orbitron', monospace;
+            font-size: 1.9rem;
+            font-weight: 800;
+            color: var(--accent);
+            line-height: 1;
+            letter-spacing: 1px;
+        }
+        .hud-big small { font-size: 0.72rem; color: var(--muted); font-family: 'Rajdhani', sans-serif; font-weight: 700; letter-spacing: 1px; }
+        .hud-sub { font-size: 0.66rem; color: var(--muted); letter-spacing: 1.2px; margin-top: 5px; font-weight: 600; }
+        #mode-display { color: var(--accent); }
+        .hud-sub span { color: var(--ink); }
+        .hud-controls { display: flex; gap: 5px; margin-top: 8px; }
+        .hud-controls button { padding: 3px 9px; font-size: 0.72rem; font-weight: 700; }
+        .hud-controls .pause-btn { background: var(--accent) !important; color: #fff !important; border-color: var(--accent) !important; min-width: 34px; }
+        #ui::-webkit-scrollbar-track { background: #eceef2; }
+        #ui::-webkit-scrollbar-thumb { background: #c7ccd4; }
+        #ui::-webkit-scrollbar-thumb:hover { background: #aab1bb; }
+        .app-title h3 { font-size: 0.6rem !important; margin: 0; }
+        .arch-readout {
+            font-family: 'Rajdhani', sans-serif !important;
+            font-size: 0.98rem !important;
+            font-weight: 700;
+            color: var(--ink) !important;
+            max-width: 340px !important;
+            letter-spacing: 0.4px !important;
+            white-space: normal !important;
+            line-height: 1.25;
+        }
+        .arch-readout small { display: block; color: var(--muted); font-size: 0.62rem; font-weight: 600; letter-spacing: 1px; }
+        .curves-info b { color: var(--ink); }
+        .curves-info em { color: var(--accent); }
+        .curves-info, .curves-nav span { color: var(--muted); }
+        .audio-panel { background: var(--card); }
+        .sync-check { color: var(--ink); }
+        .sync-check input { accent-color: var(--accent); }
+        .seq-modal { background: rgba(233, 235, 239, 0.88); }
+        .seq-box { background: #fff; border: 1px solid var(--line); box-shadow: 0 24px 70px rgba(20, 25, 35, 0.25); }
+        .seq-status { color: var(--ink); font-family: 'Rajdhani', sans-serif; font-weight: 700; letter-spacing: 1px; }
+        .tacho-num { fill: #565c66; }
+        .tacho-rpm { fill: var(--ink); }
+        .tacho-gear { fill: var(--accent); }
+        .tacho-unit { fill: var(--muted); }
+        .dial-label { fill: var(--muted); }
+        .dial-cyl-num { fill: #4a4f58; }
+        .firing-strip {
+            position: absolute;
+            bottom: 15px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(255, 255, 255, 0.92);
+            border: 1px solid var(--line);
+            border-radius: 6px;
+            box-shadow: 0 2px 12px rgba(20, 25, 35, 0.08);
+            backdrop-filter: blur(8px);
+            padding: 9px 16px 7px;
+            text-align: center;
+        }
+        .firing-strip .fs-title { font-size: 0.6rem; font-weight: 700; letter-spacing: 1.4px; color: var(--muted); margin-bottom: 6px; }
+        .fs-circles { display: flex; gap: 7px; justify-content: center; }
+        .fs-c {
+            width: 26px; height: 26px;
+            border-radius: 50%;
+            border: 1.5px solid #b9bec8;
+            background: #fff;
+            color: var(--ink);
+            font-family: 'Rajdhani', sans-serif;
+            font-weight: 700;
+            font-size: 0.8rem;
+            display: flex; align-items: center; justify-content: center;
+            cursor: pointer;
+            transition: all 0.1s;
+            user-select: none;
+        }
+        .fs-c.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+        .fs-c.tracked { border-color: var(--ink); border-width: 2.5px; }
+        .firing-strip .fs-sub { font-size: 0.58rem; letter-spacing: 1.2px; color: var(--muted); margin-top: 6px; }
+        .cam-card {
+            position: absolute;
+            bottom: 15px;
+            right: 15px;
+            background: rgba(255, 255, 255, 0.92);
+            border: 1px solid var(--line);
+            border-radius: 6px;
+            box-shadow: 0 2px 12px rgba(20, 25, 35, 0.08);
+            backdrop-filter: blur(8px);
+            padding: 8px 10px;
+        }
+        .cam-card .cc-title { font-size: 0.58rem; font-weight: 700; letter-spacing: 1.4px; color: var(--muted); margin-bottom: 5px; }
+        .cam-card button { padding: 3px 8px; font-size: 0.62rem; font-weight: 700; letter-spacing: 0.6px; }
+        .sim-panel { align-items: flex-end; }
+        .sim-panel > .sync-check { width: 100%; padding-bottom: 2px; }
+        .sim-buttons { display: flex; gap: 6px; padding-bottom: 6px; }
+        .sim-buttons button { padding: 5px 12px; font-size: 0.72rem; font-weight: 700; }
+        .sim-readout { width: 100%; display: flex; flex-direction: column; gap: 4px; padding-top: 4px; border-top: 1px solid var(--line); }
+        .sim-stats { font-family: 'Orbitron', monospace; font-size: 0.66rem; color: var(--ink); letter-spacing: 0.5px; }
+        .pd-row { display: flex; align-items: center; gap: 8px; font-size: 0.6rem; font-weight: 700; letter-spacing: 1px; color: var(--muted); }
+        .pd-row > span:first-child { width: 58px; }
+        .pd-row > span:last-child { width: 58px; text-align: right; color: var(--ink); font-family: 'Rajdhani', sans-serif; font-size: 0.75rem; }
+        .pd-track { flex: 1; height: 7px; background: #e6e8ec; border-radius: 4px; overflow: hidden; }
+        .pd-bar { height: 100%; width: 0; transition: width 0.1s linear; }
+        .pd-bar.push { background: var(--accent); }
+        .pd-bar.drag { background: #6b7280; }
+        .sim-verdict { font-size: 0.66rem; font-weight: 700; color: var(--ink); letter-spacing: 0.6px; }
+        .fs-c.dead { background: #e6e8ec; color: #9aa1ab; border-style: dashed; text-decoration: line-through; }
+        .pin-link {
+            display: flex;
+            align-items: center;
+            gap: 7px;
+            margin-top: 8px;
+            font-size: 0.62rem !important;
+            font-weight: 700;
+            cursor: pointer;
+            color: var(--ink) !important;
+        }
+        .pin-link input { accent-color: var(--accent); width: 14px; height: 14px; cursor: pointer; }
+        .pin-link.pl-off { color: var(--muted) !important; cursor: default; opacity: 0.65; }
+        .export-modal { background: rgba(233, 235, 239, 0.92); color: var(--ink); }
+        .export-modal > div { border-color: var(--line) !important; }
+        .export-progress { background: #e2e4e9; }
+        .export-progress-bar { background: linear-gradient(90deg, var(--accent), #ff6a3d); }
+    </style>
+</head>
+<body>
+
+    <div id="canvas-container">
+        <div class="cycle-info">
+            <div class="hud-big"><span id="rpm-display">20</span><small> tr/min</small></div>
+            <div class="hud-sub"><span id="mode-display">RALENTI PÉDAGOGIQUE</span> · CYCLE <span id="angle-display">000</span>° · TOUR <span id="tour-display">1</span></div>
+            <div class="hud-controls">
+                <button class="pause-btn" id="pause-btn" onclick="togglePause()">⏸</button>
+                <button onclick="stepAngle(-15)">−15°</button>
+                <button onclick="stepAngle(15)">+15°</button>
+            </div>
+        </div>
+        <div class="firing-strip" id="firing-strip"></div>
+        <div class="cam-card">
+            <div class="cc-title">CAMÉRA</div>
+            <button onclick="setCam('hero')">HÉRO</button><button onclick="setCam('face')">FACE</button><button onclick="setCam('profil')">PROFIL</button><button onclick="setCam('dessus')">DESSUS</button>
+        </div>
+        <div class="firing-dial" id="firing-dial"></div>
+        <div class="phase-indicator" id="phase-legend">
+            <div><span class="phase-dot phase-admission"></span>Admission (0-180°)</div>
+            <div><span class="phase-dot phase-compression"></span>Compression (180-360°)</div>
+            <div><span class="phase-dot phase-detente"></span>Détente (360-540°)</div>
+            <div><span class="phase-dot phase-echappement"></span>Échappement (540-720°)</div>
+        </div>
+    </div>
+    
+    <div id="seq-modal" class="seq-modal hidden">
+        <div class="seq-box">
+            <button class="seq-close" onclick="closeSeqModal()">✕</button>
+            <div id="tacho"></div>
+            <div class="seq-status" id="seq-status">Choisis une séquence de conduite</div>
+            <div class="seq-buttons">
+                <button onclick="startSeq('moto')">🏍 Moto</button>
+                <button onclick="startSeq('autoD')">🚗 Auto D</button>
+                <button onclick="startSeq('autoS')">🚗 Auto Sport</button>
+                <button onclick="startSeq('dct')">🚗 DCT</button>
+                <button onclick="startSeq('meca')">🚗 Méca</button>
+                <button onclick="startSeq('cvt')">🛵 CVT</button>
+                <button onclick="seqEngine.stop()" class="seq-stop">■ Stop</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="export-modal" class="export-modal hidden">
+        <canvas id="export-canvas" class="export-preview" width="512" height="512"></canvas>
+        <div class="export-progress">
+            <div id="export-progress-bar" class="export-progress-bar"></div>
+        </div>
+        <div id="export-status" class="export-status">Préparation...</div>
+        <button onclick="cancelExport()" class="export-cancel">Annuler</button>
+    </div>
+
+    <div id="ui">
+        <div class="header-controls">
+            <div class="app-title">
+                <h3>BANC MOTEUR 4T</h3>
+                <span class="arch-readout" id="arch-readout"></span>
+            </div>
+            <div class="preset-select">
+                <label>Preset</label>
+                <select id="preset-dropdown" onchange="applyPreset(this.value)">
+                    <option value="custom">Personnalisé</option>
+                    <optgroup label="Inline">
+                        <option value="i1" selected>I1 (Mono)</option>
+                        <option value="i2-360">I2 (360°)</option>
+                        <option value="i2-180">I2 (180°)</option>
+                        <option value="i2-270">I2 (270°)</option>
+                        <option value="i3">I3</option>
+                        <option value="i4">I4</option>
+                        <option value="i4-cp">I4 Cross-Plane</option>
+                        <option value="i5">I5</option>
+                        <option value="i6">I6</option>
+                    </optgroup>
+                    <optgroup label="V-Engine">
+                        <option value="v2-90">V2 (90°)</option>
+                        <option value="v2-75">V2 (75°)</option>
+                        <option value="v4-90-360">V4 (90° - 360°)</option>
+                        <option value="v4-90-180">V4 (90° - 180°)</option>
+                        <option value="v6-90">V6 (90°)</option>
+                        <option value="v6-60">V6 (60°)</option>
+                        <option value="v8-90-cp">V8 (90° Cross-Plane)</option>
+                        <option value="v8-90-fp">V8 (90° Flat-Plane)</option>
+                        <option value="v10-90">V10 (90°)</option>
+                        <option value="v12-60">V12 (60°)</option>
+                        <option value="v12-90">V12 (90°)</option>
+                        <option value="v12-180">V12 (180° Boxer)</option>
+                        <option value="v16-90">V16 (90°)</option>
+                    </optgroup>
+                    <optgroup label="VR-Engine">
+                        <option value="vr6-15">VR6 (15°)</option>
+                    </optgroup>
+                    <optgroup label="Boxer">
+                        <option value="boxer-2">Flat Twin</option>
+                        <option value="boxer-4">Flat Four</option>
+                        <option value="boxer-6">Flat Six</option>
+                    </optgroup>
+                </select>
+            </div>
+            <div style="flex:1; max-width: 200px;">
+                <label>Vitesse <span id="speed-val" class="val">1.0</span></label>
+                <input type="range" id="speed-slider" min="0" max="5" step="0.1" value="1">
+            </div>
+            <button onclick="addCylinder()">+ Cylindre</button>
+            <button onclick="removeCylinder()">− Cylindre</button>
+            <button onclick="exportGIF()" id="export-btn" class="export-btn">📷 Export GIF</button>
+        </div>
+        
+        <div class="audio-panel">
+            <button id="audio-toggle" onclick="toggleAudio()">🔊 Démarrer le son</button>
+            <div class="audio-control">
+                <label>Régime <span id="rpm-val" class="val">1100</span> tr/min</label>
+                <input type="range" id="rpm-slider" min="600" max="9000" step="50" value="1100">
+            </div>
+            <div class="audio-control">
+                <label>Échappement <span id="muffler-val" class="val">2400</span> Hz</label>
+                <input type="range" id="muffler-slider" min="500" max="6000" step="100" value="2400">
+            </div>
+            <div class="audio-control">
+                <label>Volume <span id="vol-val" class="val">70</span>%</label>
+                <input type="range" id="vol-slider" min="0" max="100" step="1" value="70">
+            </div>
+            <label class="sync-check">
+                <input type="checkbox" id="sync-3d"> 3D au régime réel
+            </label>
+            <button onclick="openSeqModal()" class="seq-btn">🏁 Séquences</button>
+        </div>
+        
+        <div class="audio-panel sim-panel">
+            <label class="sync-check"><input type="checkbox" id="sim-on"> Moteur simulé — le régime émerge de la physique</label>
+            <div class="audio-control">
+                <label>Gaz <span id="thr-val" class="val">0</span>%</label>
+                <input type="range" id="thr-slider" min="0" max="100" step="1" value="0">
+            </div>
+            <div class="audio-control">
+                <label>Frein de banc <span id="load-val" class="val">0</span> Nm</label>
+                <input type="range" id="load-slider" min="0" max="500" step="5" value="0">
+            </div>
+            <div class="audio-control">
+                <label>Ralenti visuel <span id="slowmo-val" class="val">×1</span></label>
+                <input type="range" id="slowmo-slider" min="0" max="3" step="1" value="0">
+            </div>
+            <div class="sim-buttons">
+                <button onclick="simStarter()">🔑 Démarreur</button>
+                <button onclick="simIgnition()" id="ign-btn">Coupure</button>
+                <button onclick="simDyno()" id="dyno-btn">Dyno pull</button>
+            </div>
+            <div class="sim-readout">
+                <div class="sim-stats" id="sim-stats">—</div>
+                <div class="pd-row"><span>POUSSÉE</span><div class="pd-track"><div class="pd-bar push" id="push-bar"></div></div><span id="push-val">0 Nm</span></div>
+                <div class="pd-row"><span>TRAÎNÉE</span><div class="pd-track"><div class="pd-bar drag" id="drag-bar"></div></div><span id="drag-val">0 Nm</span></div>
+                <div class="sim-verdict" id="sim-verdict">simulation inactive</div>
+            </div>
+        </div>
+        
+        <div class="audio-panel engine-panel">
+            <div class="audio-control">
+                <label>Alésage <span id="bore-val" class="val">86</span> mm</label>
+                <input type="range" id="bore-slider" min="56" max="112" step="1" value="86">
+            </div>
+            <div class="audio-control">
+                <label>Course <span id="stroke-val" class="val">86</span> mm</label>
+                <input type="range" id="stroke-slider" min="56" max="112" step="1" value="86">
+            </div>
+            <div class="audio-control">
+                <label>Volant moteur <span id="flywheel-val" class="val">0.35</span> s</label>
+                <input type="range" id="flywheel-slider" min="0.08" max="1.2" step="0.01" value="0.35">
+            </div>
+            <div class="audio-control">
+                <label>Collecteur <span id="coll-val" class="val">0.70</span> m</label>
+                <input type="range" id="coll-slider" min="0.3" max="1.5" step="0.05" value="0.7">
+            </div>
+            <div class="audio-control">
+                <label>Résonance <span id="collg-val" class="val">35</span>%</label>
+                <input type="range" id="collg-slider" min="0" max="70" step="1" value="35">
+            </div>
+            <div class="audio-control">
+                <label>Haut moteur <span id="tune-val" class="val">4400</span> tr/min</label>
+                <input type="range" id="tune-slider" min="2500" max="8500" step="100" value="4400">
+            </div>
+        </div>
+        
+        <div class="audio-panel curves-panel">
+            <div class="curves-nav">
+                <button onclick="curvesNav(-1)">◀</button>
+                <span id="curves-title">Couple sur le cycle 720°</span>
+                <button onclick="curvesNav(1)">▶</button>
+            </div>
+            <div class="curves-info" id="curves-info"></div>
+            <canvas id="curves-canvas" width="640" height="150"></canvas>
+        </div>
+        
+        <div id="banks-section" class="banks-section">
+            <!-- Bancs injectés dynamiquement -->
+        </div>
+
+        <div id="cylinders-list" class="cylinders-grid"></div>
+    </div>
+
+    <script>
+        let scene, camera, renderer, engineGroup, crankshaft, flywheelMesh;
+        const hud = { angleEl: null, tourEl: null, lastAngle: -1, lastTour: '', rpmEl: null, lastRpm: -1, lastMode: null };
+        let cycleAngle = 0;
+        let combustionStates = []; // Pour gérer le fade de combustion
+        let exportCancelled = false;
+        let isExporting = false;
+        
+        let params = {
+            speed: 1.0,
+            crankRadius: 1.6,
+            rodLength: 5.2,
+            spacing: 3.8,
+            bore: 86,
+            stroke: 86,
+            tuneRpm: 4400,
+            syncMode: false,
+            paused: false,
+            banks: [
+                { id: 0, angle: 0, name: 'Banc A' }
+            ],
+            cylinders: [
+                { angle: 0, bankId: 0 }  // Maneton à 0°, combustion automatique à localCycleAngle = 360
+            ]
+        };
+        
+        // Configurations prédéfinies
+        // manetonOffset étendu (0-720°) pour différencier les cylindres qui partagent une position physique
+        // La position physique du maneton = manetonOffset % 360
+        // La combustion arrive quand localCycleAngle = 360
+        // localCycleAngle = (cycleAngle + manetonOffset - bankAngle) % 720
+        // Donc le cylindre s'allume à cycleAngle = (360 - manetonOffset + bankAngle + 720) % 720
+        const presetConfigs = {
+            'custom': { name: 'Personnalisé', banks: null, cylinders: null },
+            'i1': {
+                name: 'I1 (Mono)',
+                banks: [{ id: 0, angle: 0, name: 'Banc A' }],
+                cylinders: [
+                    { angle: 0, bankId: 0 }  // Allume à 360°
+                ]
+            },
+            'i2-360': {
+                name: 'I2 (360°)',
+                banks: [{ id: 0, angle: 0, name: 'Banc A' }],
+                // Même maneton (0°), allumages à 360° d'écart
+                cylinders: [
+                    { angle: 0, bankId: 0 },    // Allume à 360°
+                    { angle: 360, bankId: 0 }   // Allume à 0° (= 720°)
+                ]
+            },
+            'i2-180': {
+                name: 'I2 (180°)',
+                banks: [{ id: 0, angle: 0, name: 'Banc A' }],
+                // Manetons à 180°, allumages à 360° d'écart
+                cylinders: [
+                    { angle: 0, bankId: 0 },    // Allume à 360°
+                    { angle: 180, bankId: 0 }   // Allume à 180°
+                ]
+            },
+            'i2-270': {
+                name: 'I2 (270°)',
+                banks: [{ id: 0, angle: 0, name: 'Banc A' }],
+                // Manetons à 270°
+                cylinders: [
+                    { angle: 0, bankId: 0 },    // Allume à 360°
+                    { angle: 270, bankId: 0 }   // Allume à 90°
+                ]
+            },
+            'i3': {
+                name: 'I3',
+                banks: [{ id: 0, angle: 0, name: 'Banc A' }],
+                // Manetons à 0°, 120°, 240° - allumages équidistants (240° entre chaque)
+                cylinders: [
+                    { angle: 0, bankId: 0 },    // Allume à 360°
+                    { angle: 480, bankId: 0 },  // Allume à 600° (physique: 120°)
+                    { angle: 240, bankId: 0 }   // Allume à 120° (physique: 240°)
+                ]
+            },
+            'i4': {
+                name: 'I4',
+                banks: [{ id: 0, angle: 0, name: 'Banc A' }],
+                // Ordre d'allumage 1-3-4-2, intervalles 180°
+                // Manetons physiques: C1&C4 à 0°, C2&C3 à 180°
+                cylinders: [
+                    { angle: 0, bankId: 0 },    // C1: allume à 360°
+                    { angle: 540, bankId: 0 },  // C2: allume à 540° (physique: 180°)
+                    { angle: 180, bankId: 0 },  // C3: allume à 180° (physique: 180°)
+                    { angle: 360, bankId: 0 }   // C4: allume à 0° (physique: 0°)
+                ]
+            },
+            'i6': {
+                name: 'I6',
+                banks: [{ id: 0, angle: 0, name: 'Banc A' }],
+                // Manetons symétriques: 0, 120, 240, 240, 120, 0
+                // Ordre d'allumage 1-3-5-6-4-2, intervalles 120°
+                cylinders: [
+                    { angle: 360, bankId: 0 },   // C1: physique 0°, allume à 0°
+                    { angle: 480, bankId: 0 },   // C2: physique 120°, allume à 600°
+                    { angle: 240, bankId: 0 },   // C3: physique 240°, allume à 120°
+                    { angle: 600, bankId: 0 },   // C4: physique 240°, allume à 480°
+                    { angle: 120, bankId: 0 },   // C5: physique 120°, allume à 240°
+                    { angle: 0, bankId: 0 }      // C6: physique 0°, allume à 360°
+                ]
+            },
+            'v2-90': {
+                name: 'V2 (90°)',
+                banks: [
+                    { id: 0, angle: -45, name: 'Banc A' },
+                    { id: 1, angle: 45, name: 'Banc B' }
+                ],
+                // Maneton partagé, allumages séparés par l'angle du V
+                cylinders: [
+                    { angle: 0, bankId: 0 },    // C1 A: allume à 360 + 45 = 405° (→ 405°)
+                    { angle: 360, bankId: 1 }   // C2 B: allume à 0 + 315 = 315° (tour 2)
+                ]
+            },
+            'v2-75': {
+                name: 'V2 (75°)',
+                banks: [
+                    { id: 0, angle: -37.5, name: 'Banc A' },
+                    { id: 1, angle: 37.5, name: 'Banc B' }
+                ],
+                // Ducati L-Twin style, maneton partagé
+                cylinders: [
+                    { angle: 0, bankId: 0 },    // C1 A
+                    { angle: 360, bankId: 1 }   // C2 B (tour 2)
+                ]
+            },
+            'v4-90-360': {
+                name: 'V4 (90° - 360°)',
+                banks: [
+                    { id: 0, angle: -45, name: 'Banc A' },
+                    { id: 1, angle: 45, name: 'Banc B' }
+                ],
+                // Vilo plat, 2 paires de cylindres
+                cylinders: [
+                    { angle: 0, bankId: 0 },    // C1 A
+                    { angle: 0, bankId: 1 },    // C2 B
+                    { angle: 360, bankId: 1 },  // C3 B
+                    { angle: 360, bankId: 0 }   // C4 A
+                ]
+            },
+            'v4-90-180': {
+                name: 'V4 (90° - 180°)',
+                banks: [
+                    { id: 0, angle: -45, name: 'Banc A' },
+                    { id: 1, angle: 45, name: 'Banc B' }
+                ],
+                // Vilo croisé (cross-plane)
+                cylinders: [
+                    { angle: 0, bankId: 0 },
+                    { angle: 0, bankId: 1 },
+                    { angle: 180, bankId: 1 },
+                    { angle: 540, bankId: 0 }
+                ]
+            },
+            'v6-90': {
+                name: 'V6 (90°)',
+                banks: [
+                    { id: 0, angle: -45, name: 'Banc A' },
+                    { id: 1, angle: 45, name: 'Banc B' }
+                ],
+                // Manetons partagés par paires A/B, 120° entre paires
+                cylinders: [
+                    { angle: 0, bankId: 0 },
+                    { angle: 0, bankId: 1 },
+                    { angle: 240, bankId: 0 },
+                    { angle: 240, bankId: 1 },
+                    { angle: 480, bankId: 0 },
+                    { angle: 480, bankId: 1 }
+                ]
+            },
+            'v6-60': {
+                name: 'V6 (60°)',
+                banks: [
+                    { id: 0, angle: -30, name: 'Banc A' },
+                    { id: 1, angle: 30, name: 'Banc B' }
+                ],
+                // V6 60° avec allumages équidistants à 120° alternant A-B-A-B-A-B
+                // Allumages: 90, 210, 330, 450, 570, 690
+                cylinders: [
+                    { angle: 0, bankId: 0 },     // C1 A: allume à 330°
+                    { angle: 420, bankId: 1 },   // C2 B: allume à 690°
+                    { angle: 240, bankId: 0 },   // C3 A: allume à 90°
+                    { angle: 660, bankId: 1 },   // C4 B: allume à 450°
+                    { angle: 480, bankId: 0 },   // C5 A: allume à 570°
+                    { angle: 180, bankId: 1 }    // C6 B: allume à 210°
+                ]
+            },
+            'boxer-2': {
+                name: 'Boxer 2 (Flat Twin)',
+                runners: [0.65, 1.1],
+                banks: [
+                    { id: 0, angle: -90, name: 'Banc A' },
+                    { id: 1, angle: 90, name: 'Banc B' }
+                ],
+                // Allumages à 360° d'intervalle
+                cylinders: [
+                    { angle: 0, bankId: 0 },     // C1: allume à ~270°
+                    { angle: 540, bankId: 1 }    // C2: allume à ~630° (tour 2)
+                ]
+            },
+            'boxer-4': {
+                name: 'Boxer 4 (Flat Four)',
+                runners: [0.65, 1.1, 0.65, 1.1],
+                banks: [
+                    { id: 0, angle: -90, name: 'Banc A' },
+                    { id: 1, angle: 90, name: 'Banc B' }
+                ],
+                // Ordre 1-3-2-4 avec 180° d'intervalle (Subaru)
+                cylinders: [
+                    { angle: 270, bankId: 0 },   // C1: allume à 0°
+                    { angle: 90, bankId: 1 },    // C2: allume à 360°
+                    { angle: 90, bankId: 0 },    // C3: allume à 180°
+                    { angle: 630, bankId: 1 }    // C4: allume à 540°
+                ]
+            },
+            'boxer-6': {
+                name: 'Boxer 6 (Flat Six)',
+                runners: [0.65, 1.1, 0.65, 1.1, 0.65, 1.1],
+                banks: [
+                    { id: 0, angle: -90, name: 'Banc A' },
+                    { id: 1, angle: 90, name: 'Banc B' }
+                ],
+                // Boxer = V180° avec manetons opposés décalés de 180°
+                // C_B = (C_A + 180 + 360) % 720
+                // Ordre d'allumage: C5(30°), C3(150°), C1(270°), C6(390°), C4(510°), C2(630°)
+                cylinders: [
+                    { angle: 0, bankId: 0 },     // C1 A: allume à 270°
+                    { angle: 540, bankId: 1 },   // C2 B: allume à 630°
+                    { angle: 120, bankId: 0 },   // C3 A: allume à 150°
+                    { angle: 660, bankId: 1 },   // C4 B: allume à 510°
+                    { angle: 240, bankId: 0 },   // C5 A: allume à 30°
+                    { angle: 60, bankId: 1 }     // C6 B: allume à 390° (240+540=780%720=60)
+                ]
+            },
+            'i4-cp': {
+                name: 'I4 Cross-Plane',
+                banks: [{ id: 0, angle: 0, name: 'Banc A' }],
+                // Manetons en croix: 0°, 90°, 270°, 180°
+                cylinders: [
+                    { angle: 0, bankId: 0 },
+                    { angle: 450, bankId: 0 },
+                    { angle: 270, bankId: 0 },
+                    { angle: 180, bankId: 0 }
+                ]
+            },
+            'i5': {
+                name: 'I5',
+                banks: [{ id: 0, angle: 0, name: 'Banc A' }],
+                // Ordre d'allumage 1-2-4-5-3 avec 144° d'intervalle
+                // Manetons physiques à 72° d'écart
+                cylinders: [
+                    { angle: 360, bankId: 0 },   // C1: allume à 0°
+                    { angle: 216, bankId: 0 },   // C2: allume à 144°
+                    { angle: 504, bankId: 0 },   // C3: allume à 576°
+                    { angle: 72, bankId: 0 },    // C4: allume à 288°
+                    { angle: 648, bankId: 0 }    // C5: allume à 432°
+                ]
+            },
+            'v8-90-cp': {
+                name: 'V8 (90° CP)',
+                banks: [
+                    { id: 0, angle: -45, name: 'Banc A' },
+                    { id: 1, angle: 45, name: 'Banc B' }
+                ],
+                // Cross-plane: manetons en croix 0°, 90°, 270°, 180°
+                // Allumages irréguliers caractéristiques
+                cylinders: [
+                    { angle: 0, bankId: 0 },
+                    { angle: 0, bankId: 1 },
+                    { angle: 90, bankId: 0 },
+                    { angle: 450, bankId: 1 },
+                    { angle: 270, bankId: 0 },
+                    { angle: 270, bankId: 1 },
+                    { angle: 180, bankId: 0 },
+                    { angle: 540, bankId: 1 }
+                ]
+            },
+            'v8-90-fp': {
+                name: 'V8 (90° FP)',
+                banks: [
+                    { id: 0, angle: -45, name: 'Banc A' },
+                    { id: 1, angle: 45, name: 'Banc B' }
+                ],
+                // Flat-plane: manetons à 180° comme un I4
+                cylinders: [
+                    { angle: 0, bankId: 0 },
+                    { angle: 0, bankId: 1 },
+                    { angle: 540, bankId: 0 },
+                    { angle: 540, bankId: 1 },
+                    { angle: 180, bankId: 0 },
+                    { angle: 180, bankId: 1 },
+                    { angle: 360, bankId: 0 },
+                    { angle: 360, bankId: 1 }
+                ]
+            },
+            'v10-90': {
+                name: 'V10 (90°)',
+                banks: [
+                    { id: 0, angle: -45, name: 'Banc A' },
+                    { id: 1, angle: 45, name: 'Banc B' }
+                ],
+                // Split pins pour allumages équidistants à 72°
+                // Ordre alternant A-B : 0°, 72°, 144°, 216°, 288°, 360°, 432°, 504°, 576°, 648°
+                cylinders: [
+                    { angle: 315, bankId: 0 },   // C1 A: allume à 0°
+                    { angle: 333, bankId: 1 },   // C2 B: allume à 72°
+                    { angle: 171, bankId: 0 },   // C3 A: allume à 144°
+                    { angle: 189, bankId: 1 },   // C4 B: allume à 216°
+                    { angle: 27, bankId: 0 },    // C5 A: allume à 288°
+                    { angle: 45, bankId: 1 },    // C6 B: allume à 360°
+                    { angle: 603, bankId: 0 },   // C7 A: allume à 432°
+                    { angle: 621, bankId: 1 },   // C8 B: allume à 504°
+                    { angle: 459, bankId: 0 },   // C9 A: allume à 576°
+                    { angle: 477, bankId: 1 }    // C10 B: allume à 648°
+                ]
+            },
+            'v12-60': {
+                name: 'V12 (60°)',
+                banks: [
+                    { id: 0, angle: -30, name: 'Banc A' },
+                    { id: 1, angle: 30, name: 'Banc B' }
+                ],
+                // Allumages à 60° d'intervalle, alternant A-B
+                cylinders: [
+                    { angle: 0, bankId: 0 },
+                    { angle: 360, bankId: 1 },
+                    { angle: 240, bankId: 0 },
+                    { angle: 600, bankId: 1 },
+                    { angle: 480, bankId: 0 },
+                    { angle: 120, bankId: 1 },
+                    { angle: 60, bankId: 0 },
+                    { angle: 420, bankId: 1 },
+                    { angle: 300, bankId: 0 },
+                    { angle: 660, bankId: 1 },
+                    { angle: 540, bankId: 0 },
+                    { angle: 180, bankId: 1 }
+                ]
+            },
+            'v12-90': {
+                name: 'V12 (90°)',
+                banks: [
+                    { id: 0, angle: -45, name: 'Banc A' },
+                    { id: 1, angle: 45, name: 'Banc B' }
+                ],
+                // Manetons comme un I6 partagés
+                cylinders: [
+                    { angle: 0, bankId: 0 },
+                    { angle: 0, bankId: 1 },
+                    { angle: 600, bankId: 0 },
+                    { angle: 600, bankId: 1 },
+                    { angle: 240, bankId: 0 },
+                    { angle: 240, bankId: 1 },
+                    { angle: 480, bankId: 0 },
+                    { angle: 480, bankId: 1 },
+                    { angle: 120, bankId: 0 },
+                    { angle: 120, bankId: 1 },
+                    { angle: 360, bankId: 0 },
+                    { angle: 360, bankId: 1 }
+                ]
+            },
+            'v12-180': {
+                name: 'V12 (180° Boxer)',
+                banks: [
+                    { id: 0, angle: -90, name: 'Banc A' },
+                    { id: 1, angle: 90, name: 'Banc B' }
+                ],
+                // Boxer 12, comme 2x Boxer 6
+                cylinders: [
+                    { angle: 0, bankId: 0 },
+                    { angle: 360, bankId: 1 },
+                    { angle: 600, bankId: 0 },
+                    { angle: 240, bankId: 1 },
+                    { angle: 240, bankId: 0 },
+                    { angle: 600, bankId: 1 },
+                    { angle: 480, bankId: 0 },
+                    { angle: 120, bankId: 1 },
+                    { angle: 120, bankId: 0 },
+                    { angle: 480, bankId: 1 },
+                    { angle: 360, bankId: 0 },
+                    { angle: 0, bankId: 1 }
+                ]
+            },
+            'v16-90': {
+                name: 'V16 (90°)',
+                banks: [
+                    { id: 0, angle: -45, name: 'Banc A' },
+                    { id: 1, angle: 45, name: 'Banc B' }
+                ],
+                // 2x V8 en ligne, allumages à 90° d'intervalle
+                cylinders: [
+                    { angle: 0, bankId: 0 },
+                    { angle: 0, bankId: 1 },
+                    { angle: 90, bankId: 0 },
+                    { angle: 450, bankId: 1 },
+                    { angle: 270, bankId: 0 },
+                    { angle: 270, bankId: 1 },
+                    { angle: 180, bankId: 0 },
+                    { angle: 540, bankId: 1 },
+                    { angle: 360, bankId: 0 },
+                    { angle: 360, bankId: 1 },
+                    { angle: 450, bankId: 0 },
+                    { angle: 90, bankId: 1 },
+                    { angle: 630, bankId: 0 },
+                    { angle: 630, bankId: 1 },
+                    { angle: 540, bankId: 0 },
+                    { angle: 180, bankId: 1 }
+                ]
+            },
+            'vr6-15': {
+                name: 'VR6 (15°)',
+                banks: [
+                    { id: 0, angle: -7.5, name: 'Banc A' },
+                    { id: 1, angle: 7.5, name: 'Banc B' }
+                ],
+                // VR6: manetons séparés (pas partagés), alternance physique A-B-A-B-A-B
+                // Ordre d'allumage 1-5-3-6-2-4 avec 120° d'intervalle
+                cylinders: [
+                    { angle: 0, bankId: 0 },       // C1 A
+                    { angle: 607, bankId: 1 },     // C2 B (ajusté pour offset 15°)
+                    { angle: 240, bankId: 0 },     // C3 A
+                    { angle: 487, bankId: 1 },     // C4 B
+                    { angle: 120, bankId: 0 },     // C5 A
+                    { angle: 367, bankId: 1 }      // C6 B
+                ]
+            }
+        };
+        
+        // Génère le nom de l'architecture
+        // Format: a_-30(0_240_480)-b_30(420_660_180)
+        function getArchitectureName() {
+            const bankLetters = ['a', 'b', 'c', 'd', 'e', 'f'];
+            
+            let parts = [];
+            
+            params.banks.forEach((bank, bankIndex) => {
+                const letter = bankLetters[bankIndex];
+                const angle = bank.angle;
+                
+                // Trouver tous les cylindres de ce banc
+                const cylsInBank = params.cylinders
+                    .filter(cyl => cyl.bankId === bank.id)
+                    .map(cyl => cyl.angle);
+                
+                if (cylsInBank.length > 0) {
+                    parts.push(`${letter}_${angle}(${cylsInBank.join('_')})`);
+                }
+            });
+            
+            return parts.join('-');
+        }
+        
+        function applyPreset(presetId) {
+            const preset = presetConfigs[presetId];
+            if (!preset || !preset.banks) return;
+            
+            params.banks = JSON.parse(JSON.stringify(preset.banks));
+            params.cylinders = JSON.parse(JSON.stringify(preset.cylinders));
+            // Longueurs de primaires : celles du preset (boxers inegaux), sinon 0.6 m
+            params.cylinders.forEach((cyl, i) => {
+                cyl.runner = preset.runners ? preset.runners[i] : 0.6;
+            });
+            
+            buildEngine();
+        }
+        
+        function setPresetToCustom() {
+            document.getElementById('preset-dropdown').value = 'custom';
+        }
+
+        // ============ MOTEUR PHYSIQUE VECTORIEL ============
+        
+        // Calcule la position du piston sur l'axe du banc
+        // Retourne la distance d du piston par rapport au centre du vilebrequin
+        function computePistonDistance(manetonAngleDeg, bankAngleDeg, crankRadius, rodLength) {
+            const manetonRad = THREE.MathUtils.degToRad(manetonAngleDeg);
+            const bankRad = THREE.MathUtils.degToRad(bankAngleDeg);
+            const deltaAngle = manetonRad - bankRad;
+            
+            const cosD = Math.cos(deltaAngle);
+            const sinD = Math.sin(deltaAngle);
+            
+            // d = R·cos(Δ) + √(L² - R²·sin²(Δ))
+            const underSqrt = rodLength * rodLength - crankRadius * crankRadius * sinD * sinD;
+            return crankRadius * cosD + Math.sqrt(Math.max(0, underSqrt));
+        }
+        
+        // Position du maneton dans le plan YZ
+        function computeManetonPosition(cycleAngle, manetonOffset, crankRadius) {
+            const angleRad = THREE.MathUtils.degToRad((cycleAngle + manetonOffset) % 360);
+            return {
+                y: crankRadius * Math.cos(angleRad),
+                z: crankRadius * Math.sin(angleRad)
+            };
+        }
+        
+        // Position du piston dans le plan YZ (sur l'axe du banc)
+        function computePistonPosition(cycleAngle, manetonOffset, bankAngle, crankRadius, rodLength) {
+            const manetonAngle = (cycleAngle + manetonOffset) % 360;
+            const d = computePistonDistance(manetonAngle, bankAngle, crankRadius, rodLength);
+            const bankRad = THREE.MathUtils.degToRad(bankAngle);
+            return {
+                y: d * Math.cos(bankRad),
+                z: d * Math.sin(bankRad),
+                distance: d
+            };
+        }
+        
+        // Calcule l'angle local du cycle pour un cylindre (0-720°)
+        // Cet angle détermine la phase : 0-180 admission, 180-360 compression, 360-540 détente, 540-720 échappement
+        function computeLocalCycleAngle(cycleAngle, manetonOffset, bankAngle) {
+            return ((cycleAngle + manetonOffset - bankAngle) % 720 + 720) % 720;
+        }
+        
+        // Détermine la phase à partir de l'angle local du cycle
+        // Couleurs: bleu admission, violet compression, orange détente, marron échappement
+        function getPhaseFromLocalAngle(localAngle) {
+            if (localAngle < 180) return { name: 'admission', class: 'phase-admission', color: 0x3498db };
+            if (localAngle < 360) return { name: 'compression', class: 'phase-compression', color: 0x9b59b6 };
+            if (localAngle < 540) return { name: 'détente', class: 'phase-detente', color: 0xe67e22 };
+            return { name: 'échappement', class: 'phase-echappement', color: 0x8b4513 };
+        }
+        
+        // Calcule l'ignition pour qu'elle se produise au PMH compression (localAngle = 360)
+        function computeIgnition(manetonOffset, bankAngle) {
+            return ((360 - manetonOffset + bankAngle) % 720 + 720) % 720;
+        }
+
+        // ============ SYNTHÈSE AUDIO MOTEUR ============
+        // Principe : le son d'un moteur 4T = train d'impulsions d'échappement.
+        // Chaque combustion déclenche une impulsion (thump basse fréquence + claquement de bruit).
+        // Le caractère sonore (V-twin, I6, V8 cross-plane...) émerge des angles d'allumage
+        // réels de la configuration courante — les mêmes que ceux calculés par computeIgnition().
+        
+        // Cœur DSP partagé entre AudioWorklet et fallback ScriptProcessor.
+        // Écrit en source string pour être injecté dans le worklet via Blob URL.
+        const ENGINE_CORE_SRC = `
+        class EngineCore {
+            constructor(sampleRate) {
+                this.sr = sampleRate;
+                this.rpm = 1100;
+                this.targetRpm = 1100;
+                this.tau = 0.35;
+                this.phase = 0;
+                this.firing = [{ a: 360, d: 0.0014 }];
+                this.gaps = [720];
+                this.cylNorm = 1;
+                this.pulses = [];
+                this.pipes = [{ buf: new Float32Array(512), w: 0, D: 134, st: 0 }];
+                this.pipeIn = new Float32Array(1);
+                this.muffler = 2400;
+                this.ampScale = 1;
+                this.pitchScale = 1;
+                this.lpL = 0; this.lpR = 0;
+                this.subLp = 0;
+                this.intakeLp = 0;
+                this.fundPh = 0;
+                this.collBuf = new Float32Array(8192);
+                this.collW = 0;
+                this.collD = Math.max(8, Math.round(2 * 0.7 / 420 * sampleRate));
+                this.collG = 0.35;
+                this.collDamp = 0;
+                this.cut = false;
+            }
+            setFiring(arr) {
+                if (!arr || !arr.length) return;
+                const s = arr.map(e => (typeof e === 'number') ? { a: e, d: 0.0014 } : e)
+                             .slice().sort((x, y) => x.a - y.a);
+                this.firing = s;
+                this.gaps = s.map((e, i) => {
+                    const next = i + 1 < s.length ? s[i + 1].a : s[0].a + 720;
+                    const g = next - e.a;
+                    return g > 0.5 ? g : 720;
+                });
+                // Normalisation : plus de cylindres = bouffees qui se chevauchent,
+                // on compense pour garder un niveau constant sans saturation
+                this.cylNorm = 1 / Math.sqrt(Math.max(1, s.length / 3));
+                // Un resonateur quart d'onde par primaire : ligne a retard aller-retour
+                // (2L / vitesse des gaz), reflexion inversee a l'ouverture du collecteur.
+                // Chaque tuyau "sonne" a c/4L, excite par les bouffees de SON cylindre.
+                this.pipes = s.map(e => ({
+                    buf: new Float32Array(512),
+                    w: 0,
+                    D: Math.max(4, Math.min(500, Math.round(2 * e.d * this.sr))),
+                    st: 0
+                }));
+                this.pipeIn = new Float32Array(s.length);
+                if (this.pulses.length) this.pulses.length = 0;
+            }
+            setBoreStroke(bore, stroke) {
+                const v = (bore * bore * stroke) / (86 * 86 * 86);
+                this.ampScale = Math.pow(v, 0.5);
+                this.pitchScale = Math.pow(1 / v, 0.28);
+            }
+            setCollector(lenM, g) {
+                this.collD = Math.max(8, Math.min(8000, Math.round(2 * lenM / 420 * this.sr)));
+                this.collG = Math.max(0, Math.min(0.72, g));
+            }
+            lpCoef(cut) {
+                const x = 2 * Math.PI * cut / this.sr;
+                return x / (x + 1);
+            }
+            render(outL, outR) {
+                const dt = 1 / this.sr;
+                const n = outL.length;
+                const rpmSmooth = 1 - Math.exp(-dt / this.tau);
+                const kSub = this.lpCoef(85);
+                const kIntake = this.lpCoef(1400);
+                const kCollDamp = this.lpCoef(2600);
+                const kPipeDamp = this.lpCoef(3400);
+                const dl = this.collBuf, dlen = dl.length;
+                const pipes = this.pipes, pipeIn = this.pipeIn, nPipes = pipes.length;
+                const gPipe = 0.36 + this.collG * 0.50;  // les primaires resonnent toujours ; le slider module
+                
+                for (let i = 0; i < n; i++) {
+                    this.rpm += (this.targetRpm - this.rpm) * rpmSmooth;
+                    const degPerSec = Math.max(1, this.rpm * 6);
+                    const adv = degPerSec * dt;
+                    const fps = degPerSec / 720 * this.firing.length;
+                    
+                    // Duree de bouffee = temps d'ouverture soupape (~210 deg vilebrequin),
+                    // independante du nombre de cylindres : le chevauchement des bouffees
+                    // est la vraie signature des 6+ cylindres
+                    if (!this.cut) for (let f = 0; f < this.firing.length; f++) {
+                        const fe = this.firing[f];
+                        let d = fe.a - this.phase;
+                        d = ((d % 720) + 720) % 720;
+                        if (d < adv && !fe.dead) {
+                            // Un primaire long laisse les gaz se detendre : bouffee plus large et plus grave
+                            const rf = 0.72 + fe.d * 420 * 0.45;
+                            const dur = Math.min(0.07, Math.max(0.004, 210 / degPerSec)) * rf;
+                            const fB = Math.min(520, Math.max(48, 0.9 / dur)) * this.pitchScale;
+                            // Enveloppes multiplicatives : zero exp() par echantillon
+                            this.pulses.push({
+                                t: -d / degPerSec - fe.d,
+                                amp: (0.8 + Math.random() * 0.35) * this.ampScale * this.cylNorm * (0.3 + 0.7 * this.thr),
+                                ph: (Math.random() - 0.5) * 0.35,
+                                w0: 6.28318530718 * fB * dt,
+                                sw: 0.9,
+                                kS: Math.exp(-dt / (dur * 0.3)),
+                                envT: 1,
+                                kT: Math.exp(-dt / (dur * 0.5)),
+                                envC: 1,
+                                kC: Math.exp(-dt / Math.min(0.005, dur * 0.35)),
+                                pi: f
+                            });
+                            if (this.pulses.length > 160) this.pulses.shift();
+                        }
+                    }
+                    this.phase = (this.phase + adv) % 720;
+                    
+                    const nz = Math.random() * 2 - 1;   // bruit partage par tout l'etage
+                    for (let p = 0; p < nPipes; p++) pipeIn[p] = 0;
+                    
+                    // Somme des bouffees, injectees chacune dans SON primaire
+                    for (let p = this.pulses.length - 1; p >= 0; p--) {
+                        const pu = this.pulses[p];
+                        if (pu.t < 0) { pu.t += dt; continue; }
+                        pu.envT *= pu.kT;
+                        if (pu.envT < 0.004) {
+                            const last = this.pulses.pop();
+                            if (p < this.pulses.length) this.pulses[p] = last;
+                            continue;
+                        }
+                        pu.sw *= pu.kS;
+                        pu.ph += pu.w0 * (1 + pu.sw);
+                        pu.envC *= pu.kC;
+                        if (pu.pi < nPipes) {
+                            pipeIn[pu.pi] += Math.sin(pu.ph) * pu.envT * 0.85 * pu.amp
+                                           + nz * pu.envC * 0.45 * pu.amp;
+                        }
+                    }
+                    
+                    // Resonateurs de primaires (quart d'onde, reflexion inversee)
+                    let s = 0;
+                    for (let p = 0; p < nPipes; p++) {
+                        const pp = pipes[p];
+                        const back = -pp.buf[(pp.w - pp.D + 512) & 511];
+                        pp.st += kPipeDamp * (back * 0.995 - pp.st);
+                        const out = pipeIn[p] + pp.st * gPipe;
+                        pp.buf[pp.w] = out;
+                        pp.w = (pp.w + 1) & 511;
+                        s += out;
+                    }
+                    
+                    // Fondamental : la cadence d'allumage porte la note ; les partiels
+                    // superieurs s'effacent quand la cadence devient elle-meme aigue (V12)
+                    this.fundPh += 6.28318530718 * fps * dt;
+                    if (this.fundPh > 6.28318530718) this.fundPh -= 6.28318530718;
+                    const rpmN = this.rpm / 9000;
+                    const hf = 1 / (1 + (fps / 450) * (fps / 450));
+                    const fundA = this.cut ? 0 : (0.05 + rpmN * 0.13) * this.ampScale * (0.7 + 0.3 * this.cylNorm) * (0.4 + 0.6 * this.thr);
+                    s += Math.sin(this.fundPh) * fundA * 0.45
+                       + Math.sin(this.fundPh * 2) * fundA * 0.95 * hf
+                       + Math.sin(this.fundPh * 3) * fundA * 0.38 * hf;
+                    
+                    this.intakeLp += kIntake * (nz - this.intakeLp);
+                    s += this.intakeLp * (0.012 + rpmN * 0.09) * (1.25 - 0.5 * this.thr);
+                    
+                    // Collecteur commun
+                    const r = (this.collW - this.collD + dlen) % dlen;
+                    const back = dl[r];
+                    this.collDamp += kCollDamp * (back - this.collDamp);
+                    const res = this.collDamp * this.collG;
+                    dl[this.collW] = s + res;
+                    this.collW = (this.collW + 1) % dlen;
+                    s += res;
+                    
+                    s = Math.tanh(s * 1.15) / 0.818;
+                    
+                    this.subLp += kSub * (s - this.subLp);
+                    s += this.subLp * 0.7;
+                    
+                    const cutF = this.muffler * (0.55 + rpmN * 0.9);
+                    const kMuf = this.lpCoef(cutF);
+                    const kMufR = this.lpCoef(cutF * 0.8);
+                    this.lpL += kMuf * (s - this.lpL);
+                    this.lpR += kMufR * (s - this.lpR);
+                    outL[i] = this.lpL * 0.42;
+                    outR[i] = this.lpR * 0.42;
+                }
+            }
+        }`;
+        
+        const WORKLET_SRC = ENGINE_CORE_SRC + `
+        registerProcessor('engine-proc', class extends AudioWorkletProcessor {
+            constructor() {
+                super();
+                this.core = new EngineCore(sampleRate);
+                this.port.onmessage = (e) => {
+                    const m = e.data;
+                    if (m.rpm !== undefined) this.core.targetRpm = m.rpm;
+                    if (m.firing !== undefined) this.core.setFiring(m.firing);
+                    if (m.muffler !== undefined) this.core.muffler = m.muffler;
+                    if (m.tau !== undefined) this.core.tau = m.tau;
+                    if (m.bore !== undefined) this.core.setBoreStroke(m.bore, m.stroke);
+                    if (m.collLen !== undefined) this.core.setCollector(m.collLen, m.collG);
+                    if (m.cut !== undefined) this.core.cut = m.cut;
+                    if (m.thr !== undefined) this.core.thr = m.thr;
+                };
+            }
+            process(inputs, outputs) {
+                const out = outputs[0];
+                this.core.render(out[0], out.length > 1 ? out[1] : out[0]);
+                return true;
+            }
+        });`;
+        
+        const engineAudio = {
+            ctx: null, node: null, gain: null, core: null, running: false,
+            rpm: 1100, muffler: 2400, volume: 0.7,
+            tau: 0.35, bore: 86, stroke: 86, collLen: 0.7, collG: 0.35,
+            
+            async start() {
+                if (!this.ctx) {
+                    this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+                    this.gain = this.ctx.createGain();
+                    this.gain.gain.value = this.volume;
+                    this.gain.connect(this.ctx.destination);
+                    this.analyser = this.ctx.createAnalyser();
+                    this.analyser.fftSize = 4096;
+                    this.analyser.smoothingTimeConstant = 0.6;
+                    this.gain.connect(this.analyser);
+                    
+                    // Tentative AudioWorklet (thread audio dédié). Peut échouer même si
+                    // l'API existe : CSP bloquant les Blob URLs, contexte file://, etc.
+                    let workletOk = false;
+                    if (this.ctx.audioWorklet) {
+                        try {
+                            const url = URL.createObjectURL(new Blob([WORKLET_SRC], { type: 'application/javascript' }));
+                            await this.ctx.audioWorklet.addModule(url);
+                            URL.revokeObjectURL(url);
+                            this.node = new AudioWorkletNode(this.ctx, 'engine-proc', {
+                                numberOfInputs: 0, outputChannelCount: [2]
+                            });
+                            this.node.connect(this.gain);
+                            workletOk = true;
+                        } catch (err) {
+                            console.warn('AudioWorklet indisponible, bascule sur ScriptProcessor :', err);
+                            this.node = null;
+                        }
+                    }
+                    if (!workletOk) {
+                        // Fallback : ScriptProcessor (thread principal) avec le même cœur DSP
+                        const EngineCore = new Function(ENGINE_CORE_SRC + '; return EngineCore;')();
+                        this.core = new EngineCore(this.ctx.sampleRate);
+                        this.node = this.ctx.createScriptProcessor(2048, 0, 2);
+                        this.node.onaudioprocess = (e) => {
+                            this.core.render(e.outputBuffer.getChannelData(0), e.outputBuffer.getChannelData(1));
+                        };
+                        this.node.connect(this.gain);
+                    }
+                    this.send({
+                        rpm: this.rpm, muffler: this.muffler, firing: getExhaustFiring(),
+                        tau: this.tau, bore: this.bore, stroke: this.stroke,
+                        collLen: this.collLen, collG: this.collG
+                    });
+                }
+                await this.ctx.resume();
+                this.running = true;
+            },
+            
+            async stop() {
+                if (this.ctx) await this.ctx.suspend();
+                this.running = false;
+            },
+            
+            send(msg) {
+                if (!this.ctx) return;
+                if (this.node && this.node.port) this.node.port.postMessage(msg);
+                else if (this.core) {
+                    if (msg.rpm !== undefined) this.core.targetRpm = msg.rpm;
+                    if (msg.firing !== undefined) this.core.setFiring(msg.firing);
+                    if (msg.muffler !== undefined) this.core.muffler = msg.muffler;
+                    if (msg.tau !== undefined) this.core.tau = msg.tau;
+                    if (msg.bore !== undefined) this.core.setBoreStroke(msg.bore, msg.stroke);
+                    if (msg.collLen !== undefined) this.core.setCollector(msg.collLen, msg.collG);
+                    if (msg.cut !== undefined) this.core.cut = msg.cut;
+                    if (msg.thr !== undefined) this.core.thr = msg.thr;
+                }
+            },
+            
+            setRpm(v) { this.rpm = v; this.send({ rpm: v }); },
+            setMuffler(v) { this.muffler = v; this.send({ muffler: v }); },
+            setVolume(v) { this.volume = v; if (this.gain) this.gain.gain.value = v; },
+            setTau(v) { this.tau = v; this.send({ tau: v }); },
+            setBoreStroke(b, s) { this.bore = b; this.stroke = s; this.send({ bore: b, stroke: s }); },
+            setCollector(len, g) { this.collLen = len; this.collG = g; this.send({ collLen: len, collG: g }); }
+        };
+        
+        // Angles d'allumage de la config courante (mêmes calculs que la 3D)
+        function getFiringAngles() {
+            return params.cylinders.map(cyl => {
+                const bank = params.banks.find(b => b.id === cyl.bankId) || params.banks[0];
+                return computeIgnition(cyl.angle, bank.angle);
+            });
+        }
+        
+        // Vitesse moyenne des gaz d'echappement chauds ~420 m/s
+        const EXHAUST_GAS_SPEED = 420;
+        
+        function getExhaustFiring() {
+            return params.cylinders.map(cyl => {
+                const bank = params.banks.find(b => b.id === cyl.bankId) || params.banks[0];
+                return {
+                    a: computeIgnition(cyl.angle, bank.angle),
+                    d: (cyl.runner || 0.6) / EXHAUST_GAS_SPEED,
+                    dead: !!cyl.dead
+                };
+            });
+        }
+        
+        function syncAudioConfig() {
+            engineAudio.send({ firing: getExhaustFiring() });
+            // Angles d'allumage caches pour les flashs de combustion en mode synchro
+            params.cylinders.forEach(cyl => {
+                const bank = cyl.bank || params.banks.find(b => b.id === cyl.bankId) || params.banks[0];
+                cyl.firingAngle = computeIgnition(cyl.angle, bank.angle);
+            });
+        }
+        
+        window.toggleAudio = async function() {
+            const btn = document.getElementById('audio-toggle');
+            try {
+                if (engineAudio.running) {
+                    await engineAudio.stop();
+                    btn.textContent = '🔊 Démarrer le son';
+                    btn.classList.remove('audio-on');
+                } else {
+                    await engineAudio.start();
+                    btn.textContent = '🔇 Couper le son';
+                    btn.classList.add('audio-on');
+                }
+            } catch (err) {
+                console.error('Audio init failed:', err);
+                btn.textContent = '⚠ Audio indisponible';
+            }
+        };
+
+        // ============ MATÉRIAUX ET RENDU ============
+
+        // Matériaux réutilisables
+        const materials = {
+            shaft: null,
+            pin: null,
+            piston: null,
+            rod: null,
+            spark: null,
+            flame: null
+        };
+
+        function init() {
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x050508);
+
+            const container = document.getElementById('canvas-container');
+            camera = new THREE.PerspectiveCamera(45, container.clientWidth / container.clientHeight, 0.1, 1000);
+            camera.position.set(20, 15, 25);
+            camera.lookAt(0, 0, 0);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(container.clientWidth, container.clientHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            renderer.toneMappingExposure = 1.15;
+            renderer.outputEncoding = THREE.sRGBEncoding;
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            container.appendChild(renderer.domElement);
+
+            // Éclairage trois points + ambiance
+            scene.add(new THREE.HemisphereLight(0xffffff, 0xb8bcc4, 0.85));
+            
+            const mainLight = new THREE.DirectionalLight(0xffffff, 0.85);
+            mainLight.position.set(14, 24, 12);
+            mainLight.castShadow = true;
+            mainLight.shadow.mapSize.set(2048, 2048);
+            mainLight.shadow.camera.left = -30; mainLight.shadow.camera.right = 30;
+            mainLight.shadow.camera.top = 30; mainLight.shadow.camera.bottom = -30;
+            mainLight.shadow.bias = -0.0005;
+            scene.add(mainLight);
+            
+            const fillLight = new THREE.DirectionalLight(0xaebbd0, 0.3);
+            fillLight.position.set(-10, 5, -10);
+            scene.add(fillLight);
+            
+            const rimLight = new THREE.DirectionalLight(0xcdd6e2, 0.35);
+            rimLight.position.set(0, -8, -16);
+            scene.add(rimLight);
+
+            scene.background = new THREE.Color(0xe7e9ed);
+            scene.fog = new THREE.FogExp2(0xe7e9ed, 0.0055);
+
+            const grid = new THREE.GridHelper(100, 50, 0xc2c7cf, 0xd9dce2);
+            grid.position.y = -6;
+            scene.add(grid);
+            
+            // Sol récepteur d'ombres
+            const floor = new THREE.Mesh(
+                new THREE.PlaneGeometry(200, 200),
+                new THREE.ShadowMaterial({ opacity: 0.16 })
+            );
+            floor.rotation.x = -Math.PI / 2;
+            floor.position.y = -5.99;
+            floor.receiveShadow = true;
+            scene.add(floor);
+
+            engineGroup = new THREE.Group();
+            scene.add(engineGroup);
+
+            // Créer les matériaux
+            createMaterials();
+
+            // Bloquer interactions sur UI
+            const ui = document.getElementById('ui');
+            ['mousedown', 'mousemove', 'mouseup', 'wheel', 'touchstart', 'touchmove'].forEach(name => {
+                ui.addEventListener(name, (e) => e.stopPropagation(), {passive: false});
+            });
+
+            // Interaction scène
+            let isDragging = false, prevM = {x:0, y:0};
+            container.addEventListener('mousedown', (e) => { isDragging = true; prevM = {x: e.clientX, y: e.clientY}; });
+            window.addEventListener('mouseup', () => isDragging = false);
+            container.addEventListener('mousemove', (e) => {
+                if(!isDragging) return;
+                scene.rotation.y += (e.clientX - prevM.x) * 0.01;
+                scene.rotation.x += (e.clientY - prevM.y) * 0.01;
+                prevM = {x: e.clientX, y: e.clientY};
+            });
+            // Zoom molette (distance caméra le long de son axe de visée)
+            container.addEventListener('wheel', (e) => {
+                e.preventDefault();
+                const factor = Math.exp(e.deltaY * 0.001);
+                camera.position.multiplyScalar(factor);
+                const len = camera.position.length();
+                if (len < 8) camera.position.setLength(8);
+                if (len > 140) camera.position.setLength(140);
+            }, { passive: false });
+
+            hud.angleEl = document.getElementById('angle-display');
+            hud.tourEl = document.getElementById('tour-display');
+            hud.rpmEl = document.getElementById('rpm-display');
+
+            setupUI();
+            buildEngine();
+            animate();
+            
+            window.addEventListener('resize', onResize);
+        }
+
+        // Géométries partagées entre tous les cylindres (jamais re-créées ni disposées)
+        const geoms = {};
+        function getGeoms() {
+            if (!geoms.ready) {
+                // Echelle visuelle liee aux cotes (reference 86 x 86)
+                const bs = params.bore / 86;
+                params.crankRadius = 1.6 * (params.stroke / 86); // course = 2R
+                // Flasque de vilebrequin : contrepoids circulaire + bras vers le maneton
+                const cr = params.crankRadius;
+                const webShape = new THREE.Shape();
+                const Rb = 1.5 + cr * 0.38, rp = 0.85;
+                webShape.absarc(0, 0, Rb, Math.PI * 7 / 6, Math.PI * 11 / 6, false); // contrepoids (par le bas)
+                webShape.lineTo(rp, cr);
+                webShape.absarc(0, cr, rp, 0, Math.PI, false);                       // oeil du maneton (par le haut)
+                webShape.lineTo(Math.cos(Math.PI * 7 / 6) * Rb, Math.sin(Math.PI * 7 / 6) * Rb);
+                geoms.web = new THREE.ExtrudeGeometry(webShape, {
+                    depth: 0.34, bevelEnabled: true,
+                    bevelThickness: 0.05, bevelSize: 0.05, bevelSegments: 2
+                });
+                geoms.web.translate(0, 0, -0.17 - 0.05);
+                geoms.bigEnd = new THREE.CylinderGeometry(0.64, 0.64, 0.52, 20);
+                geoms.pin = new THREE.CylinderGeometry(0.4, 0.4, 1.2, 16);
+                geoms.pinLong = new THREE.CylinderGeometry(0.4, 0.4, 2.05, 16);
+                geoms.piston = new THREE.CylinderGeometry(1.4 * bs, 1.4 * bs, 2, 32);
+                geoms.chamber = new THREE.CylinderGeometry(1.55 * bs, 1.55 * bs, 6, 32, 1, true);
+                geoms.head = new THREE.CircleGeometry(1.55 * bs, 32);
+                geoms.rod = new THREE.BoxGeometry(0.5, params.rodLength, 0.3);
+                geoms.sparkCore = new THREE.SphereGeometry(0.5, 16, 16);
+                geoms.sparkHalo = new THREE.SphereGeometry(1.2, 16, 16);
+                geoms.ready = true;
+            }
+            return geoms;
+        }
+        
+        function invalidateGeoms() {
+            if (!geoms.ready) return;
+            ['web','bigEnd','pin','pinLong','piston','chamber','head','rod','sparkCore','sparkHalo'].forEach(k => {
+                if (geoms[k]) geoms[k].dispose();
+            });
+            geoms.ready = false;
+        }
+
+        function createMaterials() {
+            materials.shaft = new THREE.MeshStandardMaterial({ color: 0x1d1f25, metalness: 0.8, roughness: 0.42 });
+            materials.pin = new THREE.MeshStandardMaterial({ color: 0xb8bdc7, metalness: 0.9, roughness: 0.22 });
+            materials.piston = new THREE.MeshStandardMaterial({ color: 0xd2d6dd, metalness: 0.72, roughness: 0.28 });
+            materials.rod = new THREE.MeshStandardMaterial({ color: 0xaab0ba, metalness: 0.8, roughness: 0.32 });
+            materials.red = new THREE.MeshStandardMaterial({ color: 0xe10600, metalness: 0.35, roughness: 0.4 });
+        }
+
+        function buildEngine() {
+            // Nettoyage propre : dispose uniquement ce qui est créé par build
+            // (matériaux clonés par cylindre et géométries marquées _perBuild ;
+            //  les géométries partagées de getGeoms() sont conservées)
+            engineGroup.traverse(obj => {
+                if (obj.isMesh) {
+                    if (obj.material && obj.material._perCyl) obj.material.dispose();
+                    if (obj.geometry && obj.geometry._perBuild) obj.geometry.dispose();
+                }
+            });
+            while (engineGroup.children.length > 0) {
+                engineGroup.remove(engineGroup.children[0]);
+            }
+            const G = getGeoms();
+
+            crankshaft = new THREE.Group();
+            engineGroup.add(crankshaft);
+
+            const n = params.cylinders.length;
+            
+            // ---- Manetons partagés : paires (option linkPin) = un seul emplacement ----
+            const physA = c => ((c.angle % 360) + 360) % 360;
+            const layout = new Array(n);
+            const pinGroups = [];
+            {
+                const used = new Set();
+                params.cylinders.forEach((cyl, i) => {
+                    if (used.has(i)) return;
+                    let partner = -1;
+                    if (cyl.linkPin) {
+                        for (let j = i + 1; j < n; j++) {
+                            const o = params.cylinders[j];
+                            if (!used.has(j) && o.linkPin && o.bankId !== cyl.bankId && physA(o) === physA(cyl)) { partner = j; break; }
+                        }
+                    }
+                    used.add(i);
+                    if (partner >= 0) { used.add(partner); pinGroups.push([i, partner]); }
+                    else pinGroups.push([i]);
+                });
+            }
+            const nSlots = pinGroups.length;
+            buildEngine._nSlots = nSlots;
+            const slotStart = -(nSlots - 1) * params.spacing / 2;
+            pinGroups.forEach((g, gi) => {
+                const slotX = slotStart + gi * params.spacing;
+                if (g.length === 2) {
+                    layout[g[0]] = { x: slotX - 0.35, slotX, pair: true, primary: true };
+                    layout[g[1]] = { x: slotX + 0.35, slotX, pair: true, primary: false, primaryIdx: g[0] };
+                } else {
+                    layout[g[0]] = { x: slotX, slotX, pair: false, primary: true };
+                }
+            });
+            const sharedPivots = {};
+
+            // Axe principal
+            const shaftGeom = new THREE.CylinderGeometry(0.5, 0.5, nSlots * params.spacing + 2, 32);
+            shaftGeom._perBuild = true; // dépend du nombre de cylindres
+            const mainShaft = new THREE.Mesh(shaftGeom, materials.shaft);
+            mainShaft.castShadow = true;
+            mainShaft.rotation.z = Math.PI/2;
+            crankshaft.add(mainShaft);
+            
+            // Volant moteur : disque au bout du vilebrequin, epaisseur liee a l'inertie
+            const fwGeom = new THREE.CylinderGeometry(2.3, 2.3, 1, 40);
+            fwGeom._perBuild = true;
+            flywheelMesh = new THREE.Mesh(fwGeom, materials.shaft);
+            flywheelMesh.castShadow = true;
+            flywheelMesh.rotation.z = Math.PI/2;
+            flywheelMesh.position.x = (nSlots * params.spacing + 2) / 2 + 0.6;
+            flywheelMesh.scale.y = 0.25 + (engineAudio.tau / 1.2) * 0.9;
+            const fwRingGeom = new THREE.TorusGeometry(1.95, 0.09, 10, 48);
+            fwRingGeom._perBuild = true;
+            const fwRing = new THREE.Mesh(fwRingGeom, materials.red);
+            fwRing.rotation.x = Math.PI / 2;
+            fwRing.position.y = 0.51;
+            flywheelMesh.add(fwRing);
+            crankshaft.add(flywheelMesh);
+
+            // Initialiser les états de combustion
+            combustionStates = params.cylinders.map(() => ({ intensity: 0, lastFiring: false }));
+
+            const list = document.getElementById('cylinders-list');
+            list.innerHTML = '';
+
+            params.cylinders.forEach((cyl, i) => {
+                const li = layout[i];
+                const x = li.x;
+                const bank = params.banks.find(b => b.id === cyl.bankId) || params.banks[0];
+                const bankAngleRad = THREE.MathUtils.degToRad(bank.angle);
+                
+                // Maneton : propre au cylindre, ou partagé pour une paire liée (vrai V)
+                let pinPivot, pin;
+                if (li.primary) {
+                    pinPivot = new THREE.Group();
+                    pinPivot.position.x = li.slotX;
+                    pinPivot.rotation.x = THREE.MathUtils.degToRad(cyl.angle % 360); // Angle physique
+                    crankshaft.add(pinPivot);
+                    sharedPivots[i] = pinPivot;
+
+                    // Flasques : écartées si le maneton porte deux bielles
+                    const webX = li.pair ? 0.9 : 0.55;
+                    const web1 = new THREE.Mesh(G.web, materials.shaft);
+                    web1.castShadow = true;
+                    web1.rotation.y = Math.PI / 2;
+                    web1.position.x = -webX;
+                    pinPivot.add(web1);
+                    const web2 = web1.clone();
+                    web2.position.x = webX;
+                    pinPivot.add(web2);
+
+                    // Maneton (allongé pour deux bielles côte à côte)
+                    pin = new THREE.Mesh(li.pair ? G.pinLong : G.pin, materials.pin);
+                    pin.castShadow = true;
+                    pin.rotation.z = Math.PI/2;
+                    pin.position.y = params.crankRadius;
+                    pinPivot.add(pin);
+                    pinPivot._pin = pin;
+                } else {
+                    pinPivot = sharedPivots[li.primaryIdx];
+                    pin = pinPivot._pin; // le maneton physique est partagé
+                }
+                
+                // Tete de bielle : collier sur le maneton, décalée pour les paires
+                const bigEnd = new THREE.Mesh(G.bigEnd, materials.rod);
+                bigEnd.castShadow = true;
+                bigEnd.rotation.z = Math.PI / 2;
+                bigEnd.position.y = params.crankRadius;
+                bigEnd.position.x = li.pair ? (li.x - li.slotX) : 0;
+                pinPivot.add(bigEnd);
+
+                // Groupe pour le cylindre (juste pour référence, plus utilisé pour le positionnement)
+                const cylinderGroup = new THREE.Group();
+                cylinderGroup.position.x = x;
+                cylinderGroup.rotation.x = bankAngleRad;
+                // Ne pas ajouter à engineGroup, juste garder la référence
+
+                // Piston avec matériau cloné pour l'émission individuelle (dans engineGroup directement)
+                const pistonMat = materials.piston.clone();
+                pistonMat._perCyl = true;
+                const piston = new THREE.Mesh(G.piston, pistonMat);
+                piston.castShadow = true;
+                engineGroup.add(piston);
+
+                // Chambre du cylindre (transparent, colorée selon la phase)
+                // Course du piston: de ~3.6 (PMB) à ~6.8 (PMH), plus chambre de combustion en haut
+                const chamberHeight = 6;
+                const chamberRadius = 1.55;
+                const chamberY = 5.5; // Centre de la chambre
+                
+                const chamberMat = new THREE.MeshPhongMaterial({
+                    color: 0x3498db,
+                    transparent: true,
+                    opacity: 0.2,
+                    side: THREE.DoubleSide,
+                    depthWrite: false
+                });
+                
+                // Cylindre ouvert (parois uniquement)
+                chamberMat._perCyl = true;
+                const chamber = new THREE.Mesh(G.chamber, chamberMat);
+                
+                // Culasse (haut fermé) - même matériau
+                const head = new THREE.Mesh(G.head, chamberMat);
+                head.rotation.x = -Math.PI / 2;
+                head.position.y = chamberHeight / 2;
+                
+                // Groupe chambre
+                const chamberGroup = new THREE.Group();
+                chamberGroup.add(chamber);
+                chamberGroup.add(head);
+                chamberGroup.position.set(x, chamberY * Math.cos(bankAngleRad), chamberY * Math.sin(bankAngleRad));
+                chamberGroup.rotation.x = bankAngleRad;
+                engineGroup.add(chamberGroup);
+
+                // Bielle (dans engineGroup directement)
+                const rod = new THREE.Mesh(G.rod, materials.rod);
+                rod.castShadow = true;
+                engineGroup.add(rod);
+
+                // Effet de flamme
+                const flameGroup = new THREE.Group();
+                
+                // Sphère centrale de l'explosion
+                const sparkCoreMat = new THREE.MeshBasicMaterial({ color: 0xffff88, transparent: true, opacity: 0 });
+                sparkCoreMat._perCyl = true;
+                const sparkCore = new THREE.Mesh(G.sparkCore, sparkCoreMat);
+                flameGroup.add(sparkCore);
+                
+                // Halo extérieur
+                const sparkHaloMat = new THREE.MeshBasicMaterial({ color: 0xff4400, transparent: true, opacity: 0 });
+                sparkHaloMat._perCyl = true;
+                const sparkHalo = new THREE.Mesh(G.sparkHalo, sparkHaloMat);
+                flameGroup.add(sparkHalo);
+                
+                // Point light pour illuminer la scène
+                const fireLight = new THREE.PointLight(0xff6600, 0, 8);
+                flameGroup.add(fireLight);
+                
+                engineGroup.add(flameGroup);
+
+                cyl.meshes = { piston, rod, flameGroup, sparkCore, sparkHalo, fireLight, pin, pistonMat, pinPivot, chamberMat, chamberGroup };
+                cyl.x = x;
+                cyl.bank = bank;            // référence directe : évite find() à chaque frame
+                cyl.lastPhaseName = null;   // pour ne toucher le DOM que sur changement
+                cyl.wasFiring = false;
+
+                renderCylinderUI(i, cyl);
+                cyl.ui = {
+                    phaseEl: document.getElementById(`cyl-phase-${i}`),
+                    card: document.getElementById(`cyl-ui-${i}`)
+                };
+            });
+            
+            renderBanksUI();
+            syncAudioConfig();
+            fitCamera();
+            renderFiringDial();
+            renderFiringStrip();
+            drawCurves();
+            const archEl = document.getElementById('arch-readout');
+            if (archEl && curves.specs) {
+                const firing = getFiringAngles();
+                const order = firing.map((a, i) => ({ a, i })).sort((x, y) => x.a - y.a).map(o => o.i + 1).join('-');
+                archEl.innerHTML = `${getArchitectureName()} · ${(curves.specs.total / 1000).toFixed(1)} L` +
+                    `<small>ORDRE ${order} · ${params.bore} × ${params.stroke} MM · RUPTEUR ${curves.specs.redline} TR/MIN</small>`;
+            }
+        }
+        
+        // Adapte la distance caméra à l'encombrement du moteur (I1 vs V16)
+        function fitCamera() {
+            const n = buildEngine._nSlots || params.cylinders.length;
+            const span = n * params.spacing + 6;
+            const dist = Math.max(24, span * 1.15);
+            camera.position.setLength(dist);
+        }
+
+        function renderCylinderUI(index, cyl) {
+            const card = document.createElement('div');
+            card.className = 'cyl-card';
+            card.id = `cyl-ui-${index}`;
+            
+            const bank = params.banks.find(b => b.id === cyl.bankId) || params.banks[0];
+            const physicalAngle = cyl.angle % 360;
+            const tour = cyl.angle >= 360 ? 2 : 1;
+            
+            // Calculer l'angle d'allumage (quand localCycleAngle = 360)
+            const firingAngle = ((360 - cyl.angle + bank.angle) % 720 + 720) % 720;
+            
+            const bankOptions = params.banks.map(b => 
+                `<option value="${b.id}" ${cyl.bankId === b.id ? 'selected' : ''}>${b.name}</option>`
+            ).join('');
+
+            card.innerHTML = `
+                <div class="cyl-header">
+                    <span class="cyl-title">CYLINDRE ${index + 1}</span>
+                    <span class="cyl-phase" id="cyl-phase-${index}">---</span>
+                </div>
+                <div class="control-group">
+                    <label>Angle Maneton <span class="val">${physicalAngle}°</span></label>
+                    <input type="range" min="0" max="350" step="10" value="${physicalAngle}" 
+                        oninput="updateCyl(${index}, 'angle', this.value)">
+                </div>
+                <div class="control-group">
+                    <label>Allumage <span class="val" id="fire-val-${index}">${Math.round(firingAngle)}°</span></label>
+                    <select onchange="updateCyl(${index}, 'tour', this.value)">
+                        <option value="1" ${tour === 1 ? 'selected' : ''}>Tour 1</option>
+                        <option value="2" ${tour === 2 ? 'selected' : ''}>Tour 2</option>
+                    </select>
+                </div>
+                <div class="cyl-bank-select">
+                    <label>Banc</label>
+                    <select onchange="updateCyl(${index}, 'bankId', this.value)">
+                        ${bankOptions}
+                    </select>
+                </div>
+                ${(() => {
+                    const pp = findPinPartner(index);
+                    return `<label class="pin-link${pp >= 0 ? '' : ' pl-off'}">
+                        <input type="checkbox" ${cyl.linkPin && pp >= 0 ? 'checked' : ''} ${pp >= 0 ? '' : 'disabled'}
+                            onchange="updateCyl(${index}, 'linkPin', this.checked)">
+                        Maneton commun${pp >= 0 ? ' (cyl. ' + (pp + 1) + ')' : ' — aucun cylindre compatible'}
+                    </label>`;
+                })()}
+                <label class="pin-link">
+                    <input type="checkbox" ${cyl.dead ? 'checked' : ''} onchange="updateCyl(${index}, 'dead', this.checked)">
+                    Cylindre coupé (raté d'allumage)
+                </label>
+                <div class="control-group" style="margin-top:8px; margin-bottom:0;">
+                    <label>Primaire échap. <span class="val" id="runner-val-${index}" style="color:var(--fire-glow);">${(cyl.runner || 0.6).toFixed(2)} m</span></label>
+                    <input type="range" min="0.2" max="1.6" step="0.05" value="${cyl.runner || 0.6}"
+                        oninput="updateCyl(${index}, 'runner', this.value)">
+                </div>
+            `;
+            document.getElementById('cylinders-list').appendChild(card);
+        }
+        
+        function renderBanksUI() {
+            const section = document.getElementById('banks-section');
+            section.innerHTML = `
+                <div class="bank-controls">
+                    <span style="font-family: 'Orbitron', monospace; color: #888;">BANCS</span>
+                    <button onclick="addBank()">+ Banc</button>
+                    <button onclick="removeBank()">− Banc</button>
+                </div>
+                ${params.banks.map((bank, i) => `
+                    <div class="bank-card" id="bank-${bank.id}">
+                        <span class="bank-name">${bank.name}</span>
+                        <input type="range" min="0" max="350" step="5" value="${bank.angle}" 
+                            oninput="updateBank(${bank.id}, this.value)">
+                        <span class="bank-angle-val" id="bank-angle-${bank.id}">${bank.angle}°</span>
+                    </div>
+                `).join('')}
+            `;
+        }
+        
+        window.updateBank = function(bankId, val) {
+            setPresetToCustom();
+            const bank = params.banks.find(b => b.id === bankId);
+            if (bank) {
+                bank.angle = parseInt(val);
+                document.getElementById(`bank-angle-${bankId}`).innerText = val + '°';
+                // Les positions sont recalculées automatiquement dans animate()
+                syncAudioConfig();
+            }
+        };
+        
+        function addBank() {
+            if (params.banks.length >= 4) return;
+            setPresetToCustom();
+            const newId = Math.max(...params.banks.map(b => b.id)) + 1;
+            const letters = ['A', 'B', 'C', 'D', 'E', 'F'];
+            params.banks.push({ 
+                id: newId, 
+                angle: params.banks.length === 1 ? 180 : 90, 
+                name: `Banc ${letters[params.banks.length] || newId}` 
+            });
+            buildEngine();
+        }
+        
+        function removeBank() {
+            if (params.banks.length <= 1) return;
+            setPresetToCustom();
+            const removedBank = params.banks.pop();
+            // Réassigner les cylindres orphelins au premier banc
+            params.cylinders.forEach(cyl => {
+                if (cyl.bankId === removedBank.id) {
+                    cyl.bankId = params.banks[0].id;
+                }
+            });
+            buildEngine();
+        }
+
+        // Cylindre eligible au partage de maneton avec idx : meme angle physique, banc different
+        function findPinPartner(idx) {
+            const c = params.cylinders[idx];
+            const pa = ((c.angle % 360) + 360) % 360;
+            for (let j = 0; j < params.cylinders.length; j++) {
+                if (j === idx) continue;
+                const o = params.cylinders[j];
+                if (o.bankId !== c.bankId && ((o.angle % 360) + 360) % 360 === pa) return j;
+            }
+            return -1;
+        }
+        
+        window.updateCyl = function(idx, key, val) {
+            setPresetToCustom();
+            const v = parseInt(val);
+            const cyl = params.cylinders[idx];
+            const bank = params.banks.find(b => b.id === cyl.bankId) || params.banks[0];
+            
+            if (key === 'dead') {
+                cyl.dead = !!val;
+                syncAudioConfig();
+                strip.els.forEach(e => { if (parseInt(e.dataset.i) === idx) e.classList.toggle('dead', cyl.dead); });
+                if (curves.page === 0 || curves.page === 3) drawCurves();
+                return;
+            }
+            
+            if (key === 'linkPin') {
+                cyl.linkPin = !!val;
+                const p = findPinPartner(idx);
+                if (p >= 0) params.cylinders[p].linkPin = !!val;
+                buildEngine();
+                return;
+            }
+            
+            if(key === 'angle') {
+                // Garder le même tour, changer juste l'angle physique
+                const currentTour = cyl.angle >= 360 ? 2 : 1;
+                cyl.angle = currentTour === 2 ? v + 360 : v;
+                
+                // Un maneton lié doit être reconstruit (le lien peut se rompre)
+                if (cyl.linkPin) { buildEngine(); return; }
+                
+                // Mettre à jour la rotation 3D sans reconstruire
+                if (cyl.meshes && cyl.meshes.pinPivot) {
+                    cyl.meshes.pinPivot.rotation.x = THREE.MathUtils.degToRad(v);
+                }
+                
+                // Calculer le nouvel angle d'allumage
+                const firingAngle = ((360 - cyl.angle + bank.angle) % 720 + 720) % 720;
+                
+                // Mettre à jour l'UI sans reconstruire
+                const card = document.getElementById(`cyl-ui-${idx}`);
+                if (card) {
+                    card.querySelector('label .val').innerText = v + '°';
+                    document.getElementById(`fire-val-${idx}`).innerText = Math.round(firingAngle) + '°';
+                }
+                syncAudioConfig();
+            } else if(key === 'tour') {
+                // Changer le tour en gardant l'angle physique
+                const physicalAngle = cyl.angle % 360;
+                cyl.angle = v === '2' || v === 2 ? physicalAngle + 360 : physicalAngle;
+                
+                // Calculer le nouvel angle d'allumage
+                const firingAngle = ((360 - cyl.angle + bank.angle) % 720 + 720) % 720;
+                document.getElementById(`fire-val-${idx}`).innerText = Math.round(firingAngle) + '°';
+                syncAudioConfig();
+            } else if(key === 'runner') {
+                cyl.runner = parseFloat(val);
+                const rv = document.getElementById(`runner-val-${idx}`);
+                if (rv) rv.innerText = cyl.runner.toFixed(2) + ' m';
+                syncAudioConfig();
+            } else if(key === 'bankId') {
+                cyl.bankId = v;
+                // Reconstruire pour appliquer le nouveau banc
+                buildEngine();
+            }
+        };
+
+        function addCylinder() {
+            if(params.cylinders.length >= 12) return;
+            setPresetToCustom();
+            const last = params.cylinders[params.cylinders.length-1];
+            const newAng = ((last.angle % 360) + 180) % 360;
+            // Alterner les bancs
+            const bankId = params.banks.length > 1 
+                ? params.banks[params.cylinders.length % params.banks.length].id 
+                : params.banks[0].id;
+            params.cylinders.push({ angle: newAng, bankId });
+            buildEngine();
+        }
+
+        function removeCylinder() {
+            if(params.cylinders.length <= 1) return;
+            setPresetToCustom();
+            params.cylinders.pop();
+            buildEngine();
+        }
+
+        // ============ CYLINDRÉE, COUPLE SUR CYCLE ET COURBES ============
+        // Modèle de couple instantané par cylindre :
+        //   pression(φ) par phase (admission -0.35 bar, compression polytropique PV^1.3
+        //   à taux 10.5, combustion sur ~22°, détente, échappement +0.5 bar)
+        //   × bras de levier réel -dx/dθ du système bielle-manivelle (correction λ = R/L).
+        // Le couple vilebrequin = somme des cylindres déphasés de leur angle d'allumage.
+        // Le couple/régime est DÉDUIT de la moyenne du cycle, modulé par le réglage
+        // "haut moteur" (position du pic de remplissage).
+        
+        const CYCLE_STEP = 2; // résolution du modèle (°)
+        
+        function cycleTorqueModel() {
+            const bM = params.bore / 1000, sM = params.stroke / 1000;
+            const R = sM / 2;
+            const Lr = R * (params.rodLength / params.crankRadius); // proportion bielle du simu
+            const A = Math.PI * bM * bM / 4;
+            const CR = 10.5;
+            const xTDC = R + Lr;
+            const Vc = (2 * R * A) / (CR - 1);
+            const D2R = Math.PI / 180;
+            const xPos = d => { const t = d * D2R; return R * Math.cos(t) + Math.sqrt(Lr * Lr - R * R * Math.sin(t) * Math.sin(t)); };
+            const Vol = d => Vc + (xTDC - xPos(d)) * A;
+            const lever = d => { // -dx/dθ (m/rad), signé
+                const t = d * D2R;
+                const st = Math.sin(t);
+                return R * st + (R * R * st * Math.cos(t)) / Math.sqrt(Lr * Lr - R * R * st * st);
+            };
+            const P0 = 1e5, Vmax = Vol(180);
+            const pComp = Math.pow(Vmax / Vc, 1.30); // pression relative en fin de compression
+            // fired = true : combustion ; false : cylindre entraîné (raté / coupure)
+            const pres = (phi, fired) => {
+                if (phi < 180) return -0.15e5;
+                if (phi < 360) return P0 * (Math.pow(Vmax / Vol(phi), 1.30) - 1);
+                if (phi < 540) {
+                    const burn = fired ? 1 + 3.6 * Math.min(1, (phi - 360) / 22) : 1;
+                    return P0 * (pComp * burn * Math.pow(Vc / Vol(phi), fired ? 1.19 : 1.30) - 1);
+                }
+                return 0.4e5;
+            };
+            // Une période 720° de couple mono-cylindre (Nm), allumé et entraîné
+            const N = 720 / CYCLE_STEP;
+            const T1 = new Float32Array(N), T1m = new Float32Array(N);
+            const pvV = new Float32Array(N), pvP = new Float32Array(N), pvPm = new Float32Array(N);
+            let mean = 0, meanM = 0;
+            for (let i = 0; i < N; i++) {
+                const phi = i * CYCLE_STEP;
+                const lv = A * lever(phi % 360);
+                T1[i] = pres(phi, true) * lv;
+                T1m[i] = pres(phi, false) * lv;
+                pvV[i] = Vol(phi) / Vc;                     // volume normalisé (1 → CR)
+                pvP[i] = (pres(phi, true) + P0) / 1e5;      // pression absolue (bar)
+                pvPm[i] = (pres(phi, false) + P0) / 1e5;
+                mean += T1[i]; meanM += T1m[i];
+            }
+            mean /= N; meanM /= N;
+            // Cylindrée unitaire (m³) et travail indiqué par cycle (J) : W = ∮T dθ = mean × 4π
+            return { T1, T1m, mean, meanM, N, pvV, pvP, pvPm, Vd: 2 * R * A, workJ: mean * 4 * Math.PI };
+        }
+        
+        function engineSpecs() {
+            const b = params.bore, s = params.stroke;
+            const n = params.cylinders.length;
+            const unit = Math.PI * (b / 2) * (b / 2) * s / 1000;
+            const total = unit * n;
+            const redline = Math.min(9000, Math.round((21 * 30 / (s / 1000)) / 10) * 10);
+            const model = cycleTorqueModel();
+            // Couple frein au point de réglage = moyenne du cycle × rendement mécanique
+            const Tbase = model.mean * n * 0.86;
+            const nT = Math.min(Math.round(redline * 0.88), params.tuneRpm || Math.round(redline * 0.6 / 100) * 100);
+            const w = 0.42 * redline;
+            const torque = rpm => Tbase * (0.55 + 0.45 * Math.exp(-((rpm - nT) / w) * ((rpm - nT) / w)));
+            const power = rpm => torque(rpm) * rpm * Math.PI / 30 / 1000;
+            let pMax = 0, pAt = redline;
+            for (let r = 500; r <= redline; r += 50) {
+                const p = power(r);
+                if (p > pMax) { pMax = p; pAt = r; }
+            }
+            return { unit, total, redline, nT, Tmax: torque(nT), torque, power, pMax, pAt, model, n };
+        }
+        
+        const curves = { static: null, ctx: null, specs: null, lastQ: -1, page: 0 };
+        const CURVE_PAGES = ['Couple sur le cycle 720°', 'Couple & puissance / régime', 'Diagramme indicateur (P-V)', 'Chronogramme d\'allumage', 'Spectre sonore (FFT)'];
+        
+        function drawCurves() {
+            const cv = document.getElementById('curves-canvas');
+            if (!cv) return;
+            const sp = engineSpecs();
+            curves.specs = sp;
+            const W = cv.width, H = cv.height;
+            if (!curves.static) curves.static = document.createElement('canvas');
+            curves.static.width = W; curves.static.height = H;
+            const c = curves.static.getContext('2d');
+            c.fillStyle = '#ffffff';
+            c.fillRect(0, 0, W, H);
+            
+            document.getElementById('curves-title').textContent = CURVE_PAGES[curves.page];
+            if (curves.page === 0) drawCyclePage(c, sp, W, H);
+            else if (curves.page === 1) drawRpmPage(c, sp, W, H);
+            else if (curves.page === 2) drawPVPage(c, sp, W, H);
+            else if (curves.page === 3) drawTimelinePage(c, sp, W, H);
+            else drawSpectrumBase(c, sp, W, H);
+            
+            if (!curves.ctx) curves.ctx = cv.getContext('2d');
+            curves.lastQ = -1;
+            updateCurvesCursor(engineAudio.rpm, cycleAngle, true);
+            
+            const ch = Math.round(sp.pMax * 1.36);
+            document.getElementById('curves-info').innerHTML =
+                `<b>${Math.round(sp.total).toLocaleString('fr-FR')} cm³</b> (${sp.n} × ${sp.unit.toFixed(0)}) — ` +
+                `<em>${Math.round(sp.Tmax)} Nm @ ${sp.nT}</em> — ` +
+                `<b>${sp.pMax.toFixed(0)} kW / ${ch} ch @ ${sp.pAt}</b> — ` +
+                `rupteur ${sp.redline} tr/min`;
+        }
+        
+        // Page 1 : couple instantané par cylindre + somme vilebrequin sur 720°
+        function drawCyclePage(c, sp, W, H) {
+            const m = sp.model, n = sp.n;
+            const firing = getFiringAngles();
+            // Courbes par cylindre (déphasées de l'angle d'allumage) + somme
+            const cyls = [], sum = new Float32Array(m.N);
+            for (let k = 0; k < n; k++) {
+                const arr = new Float32Array(m.N);
+                const shift = Math.round((360 - firing[k] + 720) % 720 / CYCLE_STEP);
+                const srcArr = params.cylinders[k].dead ? m.T1m : m.T1;
+                for (let i = 0; i < m.N; i++) {
+                    arr[i] = srcArr[(i + shift) % m.N];
+                    sum[i] += arr[i];
+                }
+                cyls.push(arr);
+            }
+            let lo = 0, hi = 0;
+            for (let i = 0; i < m.N; i++) { lo = Math.min(lo, sum[i]); hi = Math.max(hi, sum[i]); }
+            cyls.forEach(a => { for (let i = 0; i < m.N; i++) { lo = Math.min(lo, a[i]); hi = Math.max(hi, a[i]); } });
+            const pad = (hi - lo) * 0.06;
+            lo -= pad; hi += pad;
+            
+            const x0 = 34, x1 = W - 8, y0 = H - 18, y1 = 8;
+            const X = i => x0 + (i / m.N) * (x1 - x0);
+            const Y = v => y0 - ((v - lo) / (hi - lo)) * (y0 - y1);
+            curves.cycleMap = { x0, x1, y0, y1, lo, hi, sum };
+            
+            // Grille verticale tous les 90°, ligne de zéro
+            c.strokeStyle = '#e8eaee'; c.fillStyle = '#9aa1ab';
+            c.font = '9px Rajdhani, sans-serif'; c.textAlign = 'center'; c.lineWidth = 1;
+            for (let d = 0; d <= 720; d += 90) {
+                const x = x0 + (d / 720) * (x1 - x0);
+                c.beginPath(); c.moveTo(x, y0); c.lineTo(x, y1); c.stroke();
+                if (d % 180 === 0) c.fillText(d + '°', x, H - 6);
+            }
+            c.strokeStyle = '#c9cdd4';
+            c.beginPath(); c.moveTo(x0, Y(0)); c.lineTo(x1, Y(0)); c.stroke();
+            
+            const plotArr = (arr, color, width) => {
+                c.strokeStyle = color; c.lineWidth = width; c.beginPath();
+                for (let i = 0; i <= m.N; i++) {
+                    const v = arr[i % m.N];
+                    i === 0 ? c.moveTo(X(i), Y(v)) : c.lineTo(X(i), Y(v));
+                }
+                c.stroke();
+            };
+            // Cylindres : teintes tournantes discrètes
+            cyls.forEach((a, k) => plotArr(a, `hsla(${(210 + k * 137) % 360}, 32%, 52%, 0.42)`, 1));
+            // Somme vilebrequin + moyenne
+            plotArr(sum, '#e10600', 2);
+            const mv = m.mean * n;
+            c.strokeStyle = 'rgba(0,0,0,0.4)'; c.setLineDash([4, 4]);
+            c.beginPath(); c.moveTo(x0, Y(mv)); c.lineTo(x1, Y(mv)); c.stroke();
+            c.setLineDash([]);
+            c.textAlign = 'left'; c.font = '10px Rajdhani, sans-serif';
+            c.fillStyle = '#e10600'; c.fillText('Vilebrequin', x0 + 4, y1 + 10);
+            c.fillStyle = '#6b7280'; c.fillText(`moyenne ${Math.round(mv)} Nm (indiqué)`, x0 + 68, y1 + 10);
+        }
+        
+        // Page 2 : couple & puissance selon le régime (déduits du cycle)
+        function drawRpmPage(c, sp, W, H) {
+            const x0 = 34, x1 = W - 8, y0 = H - 18, y1 = 10;
+            const rpmToX = r => x0 + (r / sp.redline) * (x1 - x0);
+            c.strokeStyle = '#e8eaee'; c.fillStyle = '#9aa1ab';
+            c.font = '9px Rajdhani, sans-serif'; c.textAlign = 'center'; c.lineWidth = 1;
+            for (let r = 1000; r <= sp.redline; r += 1000) {
+                const x = rpmToX(r);
+                c.beginPath(); c.moveTo(x, y0); c.lineTo(x, y1); c.stroke();
+                c.fillText((r / 1000) + 'k', x, H - 6);
+            }
+            c.fillStyle = 'rgba(211, 47, 47, 0.12)';
+            c.fillRect(rpmToX(sp.redline * 0.92), y1, x1 - rpmToX(sp.redline * 0.92), y0 - y1);
+            const plot = (fn, max, color) => {
+                c.strokeStyle = color; c.lineWidth = 2; c.beginPath();
+                for (let r = 500; r <= sp.redline; r += 40) {
+                    const x = rpmToX(r);
+                    const y = y0 - (fn(r) / max) * (y0 - y1) * 0.92;
+                    r === 500 ? c.moveTo(x, y) : c.lineTo(x, y);
+                }
+                c.stroke();
+            };
+            plot(sp.torque, sp.Tmax * 1.06, '#e10600');
+            plot(sp.power, sp.pMax * 1.06, '#16181d');
+            // Points mesurés par le dyno pull (simulation dynamique)
+            if (curves.dynoPts && curves.dynoPts.length) {
+                curves.dynoPts.forEach(p => {
+                    const x = rpmToX(Math.min(p.rpm, sp.redline));
+                    c.fillStyle = 'rgba(225,6,0,0.55)';
+                    c.beginPath(); c.arc(x, y0 - (p.T / (sp.Tmax * 1.06)) * (y0 - y1) * 0.92, 2.2, 0, 6.283); c.fill();
+                    c.fillStyle = 'rgba(22,24,29,0.55)';
+                    c.beginPath(); c.arc(x, y0 - (p.P / (sp.pMax * 1.06)) * (y0 - y1) * 0.92, 2.2, 0, 6.283); c.fill();
+                });
+                const pk = curves.dynoPts.reduce((a, p) => p.P > a.P ? p : a, { P: 0, rpm: 0 });
+                const tk = curves.dynoPts.reduce((a, p) => p.T > a.T ? p : a, { T: 0, rpm: 0 });
+                c.fillStyle = '#6b7280'; c.font = '10px Rajdhani, sans-serif'; c.textAlign = 'right';
+                c.fillText(`dyno mesuré : ${Math.round(tk.T)} Nm @ ${Math.round(tk.rpm)} · ${pk.P.toFixed(0)} kW @ ${Math.round(pk.rpm)}`, x1 - 4, y1 + 10);
+            }
+            c.textAlign = 'left'; c.font = '10px Rajdhani, sans-serif';
+            c.fillStyle = '#e10600'; c.fillText('Couple', x0 + 4, y1 + 10);
+            c.fillStyle = '#16181d'; c.fillText('Puissance', x0 + 44, y1 + 10);
+        }
+        
+        // Page 3 : diagramme indicateur — pression cylindre vs volume sur le cycle
+        function drawPVPage(c, sp, W, H) {
+            const m = sp.model;
+            const x0 = 34, x1 = W - 8, y0 = H - 18, y1 = 8;
+            let vMax = 1, pMax = 0;
+            for (let i = 0; i < m.N; i++) { vMax = Math.max(vMax, m.pvV[i]); pMax = Math.max(pMax, m.pvP[i]); }
+            pMax *= 1.05;
+            const X = v => x0 + ((v - 1) / (vMax - 1)) * (x1 - x0);
+            const Y = p => y0 - (p / pMax) * (y0 - y1);
+            curves.pvMap = { X, Y, model: m };
+            
+            c.strokeStyle = '#e8eaee'; c.fillStyle = '#9aa1ab';
+            c.font = '9px Rajdhani, sans-serif'; c.lineWidth = 1;
+            for (let p = 0; p <= pMax; p += 20) {
+                c.beginPath(); c.moveTo(x0, Y(p)); c.lineTo(x1, Y(p)); c.stroke();
+                c.textAlign = 'right'; c.fillText(p + '', x0 - 4, Y(p) + 3);
+            }
+            c.textAlign = 'center';
+            c.fillText('PMH', X(1), H - 6);
+            c.fillText('PMB', X(vMax), H - 6);
+            c.save(); c.translate(10, (y0 + y1) / 2); c.rotate(-Math.PI / 2);
+            c.fillText('bar', 0, 0); c.restore();
+            
+            // Courbe entraînée (pV^1.3, sans combustion) en pointillé
+            c.setLineDash([3, 3]); c.strokeStyle = '#9aa1ab'; c.lineWidth = 1; c.beginPath();
+            for (let i = 0; i <= m.N; i++) {
+                const j = i % m.N;
+                i === 0 ? c.moveTo(X(m.pvV[j]), Y(m.pvPm[j])) : c.lineTo(X(m.pvV[j]), Y(m.pvPm[j]));
+            }
+            c.stroke(); c.setLineDash([]);
+            
+            // Boucle du cycle : aire teintée + trait
+            c.beginPath();
+            for (let i = 0; i <= m.N; i++) {
+                const j = i % m.N;
+                i === 0 ? c.moveTo(X(m.pvV[j]), Y(m.pvP[j])) : c.lineTo(X(m.pvV[j]), Y(m.pvP[j]));
+            }
+            c.closePath();
+            c.fillStyle = 'rgba(225, 6, 0, 0.07)'; c.fill();
+            c.strokeStyle = '#e10600'; c.lineWidth = 1.8; c.stroke();
+            
+            // Énergie : travail indiqué par boucle, puissance indiquée au régime courant
+            const rpmNow = sim.on ? sim.rpm : engineAudio.rpm;
+            const pInd = m.workJ * params.cylinders.length * rpmNow / 120 / 1000;
+            c.textAlign = 'left'; c.font = '10px Rajdhani, sans-serif';
+            c.fillStyle = '#e10600'; c.fillText('ALLUMAGE', X(1) + 6, Y(pMax * 0.93));
+            c.fillStyle = '#6b7280'; c.fillText('DÉTENTE →', X(vMax * 0.4), Y(pMax * 0.3));
+            c.fillStyle = '#9aa1ab'; c.fillText('pointillé : entraîné pV^1.3', X(vMax * 0.4), Y(pMax * 0.3) + 12);
+            c.textAlign = 'right'; c.fillStyle = '#16181d';
+            c.fillText(`boucle ${m.workJ.toFixed(0)} J/cyl · ${params.cylinders.length} × ${(rpmNow / 120).toFixed(1)} cycles/s = ${pInd.toFixed(1)} kW indiqué`, x1 - 4, y1 + 10);
+        }
+        
+        // Page 4 : chronogramme — un temps moteur (barre 180°) par cylindre sur 720°
+        function drawTimelinePage(c, sp, W, H) {
+            const n = params.cylinders.length;
+            const firing = getFiringAngles();
+            const x0 = 34, x1 = W - 8, y0 = H - 18, y1 = 8;
+            const rowH = (y0 - y1) / n;
+            const X = d => x0 + (d / 720) * (x1 - x0);
+            curves.tlMap = { x0, x1, y0, y1 };
+            c.strokeStyle = '#e8eaee'; c.fillStyle = '#9aa1ab';
+            c.font = '9px Rajdhani, sans-serif'; c.textAlign = 'center'; c.lineWidth = 1;
+            for (let d = 0; d <= 720; d += 90) {
+                c.beginPath(); c.moveTo(X(d), y0); c.lineTo(X(d), y1); c.stroke();
+                if (d % 180 === 0) c.fillText(d + '°', X(d), H - 6);
+            }
+            // Ordre d'affichage = ordre d'allumage (comme la référence)
+            const order = firing.map((a, i) => ({ a, i })).sort((p, q) => p.a - q.a);
+            order.forEach((o, row) => {
+                const y = y1 + row * rowH;
+                const dead = !!params.cylinders[o.i].dead;
+                c.fillStyle = dead ? 'rgba(154,161,171,0.35)' : 'rgba(225,6,0,0.75)';
+                // barre du temps moteur : de l'allumage à +180° (avec wrap)
+                const a = o.a, b = o.a + 180;
+                const drawBar = (s, e) => c.fillRect(X(s), y + rowH * 0.22, X(e) - X(s), rowH * 0.56);
+                if (b <= 720) drawBar(a, b); else { drawBar(a, 720); drawBar(0, b - 720); }
+                c.fillStyle = dead ? '#9aa1ab' : '#16181d'; c.textAlign = 'right';
+                c.fillText((o.i + 1) + (dead ? ' ✕' : ''), x0 - 5, y + rowH * 0.5 + 3);
+            });
+            const gaps = order.map((o, i) => ((i + 1 < order.length ? order[i + 1].a : order[0].a + 720) - o.a));
+            const regular = gaps.every(g => Math.abs(g - gaps[0]) < 1.5);
+            c.textAlign = 'left'; c.font = '10px Rajdhani, sans-serif'; c.fillStyle = '#6b7280';
+            c.fillText(regular ? `un temps moteur tous les ${Math.round(gaps[0])}° · ordre ${order.map(o => o.i + 1).join('-')}`
+                               : `allumage irrégulier · écarts ${gaps.map(g => Math.round(g)).join('/')}°`, x0 + 4, H - 6 + 0);
+        }
+        
+        // Page 5 : fond du spectre (le contenu est redessiné chaque frame depuis l'AnalyserNode)
+        function drawSpectrumBase(c, sp, W, H) {
+            const x0 = 34, x1 = W - 8, y0 = H - 18, y1 = 8;
+            const fMin = 20, fMax = 2000;
+            const X = f => x0 + (Math.log(f / fMin) / Math.log(fMax / fMin)) * (x1 - x0);
+            curves.spMap = { x0, x1, y0, y1, fMin, fMax, X };
+            c.strokeStyle = '#e8eaee'; c.fillStyle = '#9aa1ab';
+            c.font = '9px Rajdhani, sans-serif'; c.textAlign = 'center'; c.lineWidth = 1;
+            [20, 50, 100, 200, 500, 1000, 2000].forEach(f => {
+                c.beginPath(); c.moveTo(X(f), y0); c.lineTo(X(f), y1); c.stroke();
+                c.fillText(f + (f === 2000 ? ' Hz' : ''), X(f), H - 6);
+            });
+            if (!engineAudio.running) {
+                c.textAlign = 'left'; c.font = '10px Rajdhani, sans-serif'; c.fillStyle = '#6b7280';
+                c.fillText('Démarre le son pour voir le spectre', x0 + 4, y1 + 12);
+            }
+        }
+        
+        function drawSpectrumLive() {
+            const sm = curves.spMap, ctx = curves.ctx;
+            if (!sm || !engineAudio.analyser) return;
+            const an = engineAudio.analyser;
+            if (!drawSpectrumLive.buf || drawSpectrumLive.buf.length !== an.frequencyBinCount) drawSpectrumLive.buf = new Uint8Array(an.frequencyBinCount);
+            const buf = drawSpectrumLive.buf;
+            an.getByteFrequencyData(buf);
+            const binHz = engineAudio.ctx.sampleRate / an.fftSize;
+            ctx.strokeStyle = '#16181d'; ctx.lineWidth = 1.5; ctx.beginPath();
+            let started = false;
+            for (let i = 1; i < buf.length; i++) {
+                const f = i * binHz;
+                if (f < sm.fMin || f > sm.fMax) continue;
+                const y = sm.y0 - (buf[i] / 255) * (sm.y0 - sm.y1);
+                started ? ctx.lineTo(sm.X(f), y) : ctx.moveTo(sm.X(f), y);
+                started = true;
+            }
+            ctx.stroke();
+            // Marqueur de la fréquence d'allumage
+            const rpmNow = sim.on ? sim.rpm : engineAudio.rpm;
+            const fps = rpmNow * params.cylinders.length / 120;
+            if (fps >= sm.fMin && fps <= sm.fMax) {
+                ctx.strokeStyle = '#e10600'; ctx.setLineDash([3, 3]);
+                ctx.beginPath(); ctx.moveTo(sm.X(fps), sm.y0); ctx.lineTo(sm.X(fps), sm.y1); ctx.stroke();
+                ctx.setLineDash([]);
+                ctx.fillStyle = '#e10600'; ctx.font = '10px Rajdhani, sans-serif'; ctx.textAlign = 'left';
+                ctx.fillText(`allumage ${fps.toFixed(0)} Hz`, sm.X(fps) + 4, sm.y1 + 12);
+            }
+        }
+        
+        function updateCurvesCursor(rpm, angle, force) {
+            if (!curves.ctx || !curves.specs) return;
+            const sp = curves.specs;
+            const q = curves.page === 1 ? Math.round(rpm / 25) : (curves.page === 4 ? -2 : Math.round(angle / 3));
+            if (!force && q === curves.lastQ && curves.page !== 4) return;
+            curves.lastQ = q;
+            const cv = curves.ctx.canvas, W = cv.width, H = cv.height;
+            curves.ctx.drawImage(curves.static, 0, 0);
+            
+            if (curves.page === 4) {
+                drawSpectrumLive();
+            } else if (curves.page === 3 && curves.tlMap) {
+                const tm = curves.tlMap;
+                const x = tm.x0 + (angle / 720) * (tm.x1 - tm.x0);
+                curves.ctx.strokeStyle = 'rgba(0,0,0,0.5)'; curves.ctx.lineWidth = 1.5;
+                curves.ctx.beginPath(); curves.ctx.moveTo(x, tm.y0); curves.ctx.lineTo(x, tm.y1); curves.ctx.stroke();
+            } else if (curves.page === 2 && curves.pvMap) {
+                const pm = curves.pvMap, i = Math.floor(angle / CYCLE_STEP) % pm.model.N;
+                curves.ctx.fillStyle = '#e10600';
+                curves.ctx.beginPath();
+                curves.ctx.arc(pm.X(pm.model.pvV[i]), pm.Y(pm.model.pvP[i]), 4, 0, 6.283);
+                curves.ctx.fill();
+                curves.ctx.strokeStyle = '#ffffff'; curves.ctx.lineWidth = 1.5; curves.ctx.stroke();
+            } else if (curves.page === 0 && curves.cycleMap) {
+                const cm = curves.cycleMap;
+                const x = cm.x0 + (angle / 720) * (cm.x1 - cm.x0);
+                curves.ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+                curves.ctx.lineWidth = 1;
+                curves.ctx.beginPath(); curves.ctx.moveTo(x, cm.y0); curves.ctx.lineTo(x, cm.y1); curves.ctx.stroke();
+                const v = cm.sum[Math.floor(angle / CYCLE_STEP) % cm.sum.length];
+                const y = cm.y0 - ((v - cm.lo) / (cm.hi - cm.lo)) * (cm.y0 - cm.y1);
+                curves.ctx.fillStyle = '#e10600';
+                curves.ctx.beginPath(); curves.ctx.arc(x, y, 3.5, 0, 6.283); curves.ctx.fill();
+            } else {
+                const r = Math.min(rpm, sp.redline);
+                const x0 = 34, x1 = W - 8, y0 = H - 18, y1 = 10;
+                const x = x0 + (r / sp.redline) * (x1 - x0);
+                curves.ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+                curves.ctx.lineWidth = 1;
+                curves.ctx.beginPath(); curves.ctx.moveTo(x, y0); curves.ctx.lineTo(x, y1); curves.ctx.stroke();
+                const dot = (v, max, color) => {
+                    const y = y0 - (v / max) * (y0 - y1) * 0.92;
+                    curves.ctx.fillStyle = color;
+                    curves.ctx.beginPath(); curves.ctx.arc(x, y, 3, 0, 6.283); curves.ctx.fill();
+                };
+                dot(sp.torque(r), sp.Tmax * 1.06, '#e10600');
+                dot(sp.power(r), sp.pMax * 1.06, '#16181d');
+            }
+        }
+        
+        window.togglePause = function() {
+            params.paused = !params.paused;
+            document.getElementById('pause-btn').textContent = params.paused ? '▶' : '⏸';
+        };
+        
+        window.stepAngle = function(d) {
+            cycleAngle = ((cycleAngle + d) % 720 + 720) % 720;
+        };
+        
+        window.setCam = function(name) {
+            const dist = camera.position.length();
+            scene.rotation.set(0, 0, 0);
+            if (name === 'hero') { scene.rotation.y = 0.55; scene.rotation.x = 0.12; camera.position.set(0.55, 0.42, 1).setLength(dist); }
+            else if (name === 'face') camera.position.set(1, 0.1, 0.05).setLength(dist);
+            else if (name === 'profil') camera.position.set(0.03, 0.15, 1).setLength(dist);
+            else if (name === 'dessus') camera.position.set(0.03, 1, 0.25).setLength(dist);
+            camera.lookAt(0, 0, 0);
+        };
+        
+        // ---- Strip d'ordre d'allumage (cliquable : suivi d'un cylindre) ----
+        let trackedCyl = null;
+        const strip = { els: [], lastOn: -1 };
+        
+        function renderFiringStrip() {
+            const el = document.getElementById('firing-strip');
+            if (!el) return;
+            const firing = getFiringAngles();
+            const order = firing.map((a, i) => ({ a, i })).sort((x, y) => x.a - y.a);
+            let html = '<div class="fs-title">ORDRE D\'ALLUMAGE — CLIQUE POUR SUIVRE</div><div class="fs-circles">';
+            order.forEach(o => {
+                html += `<div class="fs-c${params.cylinders[o.i].dead ? ' dead' : ''}" data-i="${o.i}" onclick="trackCyl(${o.i})">${o.i + 1}</div>`;
+            });
+            html += '</div>';
+            // Regularite : un temps moteur tous les X° ou allumage irregulier
+            const sorted = order.map(o => o.a);
+            const gaps = sorted.map((a, i) => ((i + 1 < sorted.length ? sorted[i + 1] : sorted[0] + 720) - a));
+            const regular = gaps.every(g => Math.abs(g - gaps[0]) < 1.5);
+            html += `<div class="fs-sub">${regular ? 'UN TEMPS MOTEUR TOUS LES ' + Math.round(gaps[0]) + '° DE VILEBREQUIN' : 'ALLUMAGE IRRÉGULIER — ÉCARTS ' + gaps.map(g => Math.round(g)).join(' / ') + '°'}</div>`;
+            el.innerHTML = html;
+            strip.els = Array.from(el.querySelectorAll('.fs-c'));
+            strip.lastOn = -1;
+            applyTracking();
+        }
+        
+        window.trackCyl = function(i) {
+            trackedCyl = (trackedCyl === i) ? null : i;
+            applyTracking();
+        };
+        
+        function applyTracking() {
+            strip.els.forEach(e => e.classList.toggle('tracked', parseInt(e.dataset.i) === trackedCyl));
+            params.cylinders.forEach((cyl, i) => {
+                if (cyl.ui && cyl.ui.card) cyl.ui.card.classList.toggle('tracked', i === trackedCyl);
+            });
+        }
+        
+        function updateFiringStrip() {
+            // Cercle actif = cylindre en combustion
+            let on = -1, best = 0.3;
+            for (let i = 0; i < params.cylinders.length; i++) {
+                if (combustionStates[i] && combustionStates[i].intensity > best) { best = combustionStates[i].intensity; on = i; }
+            }
+            if (on !== strip.lastOn) {
+                strip.lastOn = on;
+                strip.els.forEach(e => e.classList.toggle('on', parseInt(e.dataset.i) === on));
+            }
+        }
+        
+        window.curvesNav = function(dir) {
+            curves.page = (curves.page + dir + CURVE_PAGES.length) % CURVE_PAGES.length;
+            drawCurves();
+        };
+        
+        // ============ SIMULATION DYNAMIQUE DU MOTEUR ============
+        // Le régime n'est plus une entrée : J·dω/dt = ΣT_cyl(θ, gaz) − frottements(ω) − frein.
+        // ΣT_cyl vient du modèle de couple instantané (page 1), cylindre par cylindre,
+        // à l'angle réel du vilebrequin ; le volant moteur (J) intègre les à-coups.
+        const sim = {
+            on: false,
+            omega: 0,           // rad/s
+            theta: 0,           // angle de cycle (°) 0..720
+            rpm: 0,
+            thrUser: 0, thr: 0, // gaz demandé / effectif (avec régulation de ralenti)
+            load: 0,            // frein de banc (Nm)
+            J: 0.207,           // inertie volant + vilebrequin (kg·m²) — suit le slider Volant moteur
+            ign: true, starter: false, limiter: false,
+            idleRpm: 900, slowmo: 1,
+            tEng: 0, tFric: 0, mapBar: 0.3, pKw: 0,
+            dyno: { active: false, points: [], lastRec: 0 }
+        };
+        
+        function simSetOn(v) {
+            sim.on = v;
+            if (v) {
+                seqEngine.cancel();
+                sim.omega = Math.max(0, engineAudio.rpm) * Math.PI / 30;
+                sim.theta = cycleAngle;
+                sim.ign = true;
+                engineAudio.savedTau = engineAudio.tau;
+                engineAudio.send({ tau: 0.03 });    // l'inertie est maintenant dans la simulation
+            } else {
+                engineAudio.send({ tau: engineAudio.tau, cut: false, thr: 1 });
+                sim.dyno.active = false; sim.load = 0;
+                engineAudio.setRpm(parseInt(document.getElementById('rpm-slider').value));
+            }
+            document.getElementById('rpm-slider').disabled = v;
+            const cb = document.getElementById('sim-on');
+            if (cb) cb.checked = v;
+        }
+        
+        function simStep(dt) {
+            const sp = curves.specs;
+            if (!sp) return;
+            const m = sp.model, n = params.cylinders.length;
+            const indMean = m.mean * n;                       // couple indiqué moyen plein gaz
+            const nT = sp.nT, w = 0.42 * sp.redline;
+            let rpm = sim.omega * 30 / Math.PI;
+            
+            // Gaz effectifs : régulation de ralenti (proportionnelle) quand le pied est levé
+            let thr = sim.thrUser;
+            if (sim.ign) {
+                // Régulateur PI de ralenti (anti-windup quand le pied prend la main)
+                const err = sim.idleRpm - rpm;
+                sim.idleI = Math.min(0.30, Math.max(0, (sim.idleI || 0) + err * dt * 0.00035));
+                const idleThr = Math.min(0.45, Math.max(0.02, 0.05 + err / 500 * 0.15 + sim.idleI));
+                if (sim.thrUser > idleThr + 0.05) sim.idleI *= (1 - dt * 3);
+                thr = Math.max(thr, idleThr);
+            } else { thr = 0; sim.idleI = 0; }
+            sim.thr = thr;
+            sim.mapBar = 0.30 + 0.70 * thr;
+            
+            // Rupteur : coupure d'allumage au-dessus de la zone rouge (hystérésis 150 tr/min)
+            if (rpm > sp.redline) sim.limiter = true;
+            else if (rpm < sp.redline - 150) sim.limiter = false;
+            
+            const sub = Math.min(120, Math.max(1, Math.ceil(dt / 0.00025)));
+            const h = dt / sub;
+            let sumT = 0, sumF = 0;
+            const fa = params.cylinders.map(c => c.firingAngle || 0);
+            const dead = params.cylinders.map(c => !!c.dead);
+            
+            for (let s = 0; s < sub; s++) {
+                rpm = sim.omega * 30 / Math.PI;
+                const ve = 0.55 + 0.45 * Math.exp(-((rpm - nT) / w) * ((rpm - nT) / w));
+                const comb = (sim.ign && !sim.limiter) ? thr * ve : 0;
+                // Couple moteur instantané : chaque cylindre à son angle local
+                let T = 0;
+                for (let i = 0; i < n; i++) {
+                    const idx = Math.floor((((sim.theta + 360 - fa[i]) % 720) + 720) % 720 / CYCLE_STEP) % m.N;
+                    T += dead[i] ? m.T1m[idx] : (m.T1m[idx] + (m.T1[idx] - m.T1m[idx]) * comb);
+                }
+                // Frottements mécaniques (calibrés sur le rendement 0.86 de la page 2)
+                const fric = indMean * (0.07 + 0.10 * rpm / sp.redline) + 1.5;
+                // Démarreur : couple d'entraînement jusqu'à ~350 tr/min
+                if (sim.starter) { if (rpm < 350) T += 0.30 * indMean; else sim.starter = false; }
+                
+                const net = T - (sim.omega > 0.5 ? fric : Math.min(fric, Math.max(0, T))) - sim.load;
+                sim.omega = Math.max(0, sim.omega + (net / sim.J) * h);
+                sim.theta = (sim.theta + sim.omega * h * 180 / Math.PI) % 720;
+                sumT += T; sumF += fric;
+            }
+            // Moyennes lissées (~60 ms) pour les lectures poussée / traînée
+            const k = 1 - Math.exp(-dt / 0.06);
+            sim.tEng += ((sumT / sub) - sim.tEng) * k;
+            sim.tFric += ((sumF / sub) - sim.tFric) * k;
+            sim.rpm = sim.omega * 30 / Math.PI;
+            sim.pKw = Math.max(0, (sim.tEng - sim.tFric)) * sim.omega / 1000;
+            
+            // Dyno pull : le frein suit le couple disponible pour une montée lente,
+            // et on enregistre le couple frein = moteur − frottements
+            if (sim.dyno.active) {
+                sim.thrUser = 1;
+                const avail = Math.max(0, sim.tEng - sim.tFric);
+                sim.load = avail * 0.9;
+                if (sim.rpm >= sim.dyno.lastRec + 100 && sim.rpm > 1500) {
+                    sim.dyno.lastRec = Math.floor(sim.rpm / 100) * 100;
+                    sim.dyno.points.push({ rpm: sim.rpm, T: avail, P: avail * sim.omega / 1000 });
+                }
+                if (sim.rpm >= sp.redline * 0.97 || sim.limiter) {
+                    sim.dyno.active = false;
+                    sim.load = 0; sim.thrUser = 0;
+                    syncSimUI();
+                    curves.dynoPts = sim.dyno.points.slice();
+                    if (curves.page === 1) drawCurves();
+                }
+            }
+            
+            // Audio : régime réel, gaz, coupure (rupteur / allumage coupé)
+            const cutNow = !sim.ign || sim.limiter;
+            if (cutNow !== sim._lastCut) { sim._lastCut = cutNow; engineAudio.send({ cut: cutNow }); }
+            engineAudio.rpm = sim.rpm;
+            engineAudio.send({ rpm: Math.max(60, sim.rpm), thr: thr });
+        }
+        
+        window.simStarter = function() {
+            if (!sim.on) simSetOn(true);
+            sim.ign = true;
+            sim.starter = true;
+            document.getElementById('ign-btn').textContent = 'Coupure';
+        };
+        window.simIgnition = function() {
+            if (!sim.on) simSetOn(true);
+            sim.ign = !sim.ign;
+            sim.dyno.active = false; sim.load = 0;
+            document.getElementById('ign-btn').textContent = sim.ign ? 'Coupure' : 'Allumage';
+        };
+        window.simDyno = function() {
+            if (!sim.on) simSetOn(true);
+            if (!sim.ign) { sim.ign = true; document.getElementById('ign-btn').textContent = 'Coupure'; }
+            if (sim.rpm < 300) sim.starter = true;
+            sim.dyno = { active: true, points: [], lastRec: 0 };
+            sim.thrUser = 1;
+            syncSimUI();
+        };
+        
+        function syncSimUI() {
+            const t = document.getElementById('thr-slider'), l = document.getElementById('load-slider');
+            if (t) { t.value = Math.round(sim.thrUser * 100); document.getElementById('thr-val').innerText = Math.round(sim.thrUser * 100); }
+            if (l) { l.value = Math.round(sim.load); document.getElementById('load-val').innerText = Math.round(sim.load); }
+        }
+        
+        let simUiT = 0;
+        function updateSimReadout(now) {
+            if (!sim.on || now - simUiT < 100) return;
+            simUiT = now;
+            const drag = sim.tFric + sim.load;
+            const push = sim.tEng;
+            const maxT = Math.max(1, (curves.specs ? curves.specs.model.mean * params.cylinders.length : 200) * 1.2);
+            document.getElementById('push-bar').style.width = Math.min(100, Math.max(0, push / maxT * 100)) + '%';
+            document.getElementById('drag-bar').style.width = Math.min(100, Math.max(0, drag / maxT * 100)) + '%';
+            document.getElementById('push-val').innerText = Math.round(push) + ' Nm';
+            document.getElementById('drag-val').innerText = Math.round(drag) + ' Nm';
+            let verdict;
+            if (sim.rpm < 100 && !sim.starter) verdict = sim.ign ? 'moteur à l\'arrêt — démarreur' : 'allumage coupé';
+            else if (sim.limiter) verdict = 'RUPTEUR — coupure d\'allumage';
+            else if (sim.dyno.active) verdict = 'dyno pull en cours…';
+            else if (push > drag * 1.06) verdict = 'la poussée gagne — le régime monte';
+            else if (drag > push * 1.06) verdict = 'la traînée gagne — le régime chute';
+            else verdict = 'poussée ≈ traînée — régime stable';
+            document.getElementById('sim-verdict').innerText = verdict;
+            document.getElementById('sim-stats').innerText =
+                `${Math.round(sim.rpm)} tr/min · MAP ${sim.mapBar.toFixed(2)} bar · gaz ${Math.round(sim.thr * 100)}% · ${sim.pKw.toFixed(1)} kW`;
+        }
+        
+        // ============ CADRAN D'ALLUMAGE 720° ============
+        // Anneau externe = tour 1 (0-360°), anneau interne = tour 2 (360-720°).
+        // Un marqueur par cylindre à son angle d'allumage ; l'aiguille suit le vilebrequin.
+        const dial = { markers: [], needle: null, tip: null, lastFlash: [] };
+        
+        function dialXY(angleDeg, radius) {
+            const a = (angleDeg % 360) * Math.PI / 180 - Math.PI / 2; // 0° en haut, sens horaire
+            return { x: 95 + radius * Math.cos(a), y: 95 + radius * Math.sin(a) };
+        }
+        
+        function renderFiringDial() {
+            const el = document.getElementById('firing-dial');
+            if (!el) return;
+            const R1 = 74, R2 = 50; // tour 1 / tour 2
+            let svg = `<svg width="190" height="190" viewBox="0 0 190 190">`;
+            svg += `<circle cx="95" cy="95" r="${R1}" fill="none" stroke="#e8ebf0" stroke-width="10"/>`;
+            svg += `<circle cx="95" cy="95" r="${R2}" fill="none" stroke="#f3f4f7" stroke-width="10"/>`;
+            // Graduations tous les 90° de vilebrequin
+            for (let a = 0; a < 360; a += 90) {
+                const p1 = dialXY(a, R1 + 7), p2 = dialXY(a, R1 - 7);
+                svg += `<line x1="${p1.x}" y1="${p1.y}" x2="${p2.x}" y2="${p2.y}" stroke="#c6cad2" stroke-width="1"/>`;
+            }
+            const l0 = dialXY(0, R1 + 14);
+            svg += `<text x="${l0.x}" y="${l0.y + 3}" class="dial-label" text-anchor="middle">0°</text>`;
+            svg += `<text x="95" y="95" class="dial-label" text-anchor="middle" dominant-baseline="central">720°</text>`;
+            
+            // Marqueurs cylindres
+            const firing = getFiringAngles();
+            firing.forEach((fa, i) => {
+                const r = fa < 360 ? R1 : R2;
+                const p = dialXY(fa, r);
+                svg += `<g id="dial-m-${i}">`;
+                svg += `<circle cx="${p.x}" cy="${p.y}" r="7" fill="#ffffff" stroke="#b9bec8" stroke-width="1" id="dial-mc-${i}"/>`;
+                svg += `<text x="${p.x}" y="${p.y}" class="dial-cyl-num">${i + 1}</text></g>`;
+            });
+            
+            // Aiguille (groupe tournant autour du centre)
+            svg += `<g id="dial-needle">`;
+            svg += `<line x1="95" y1="95" x2="95" y2="${95 - R1 - 4}" stroke="#e10600" stroke-width="1.5" opacity="0.9"/>`;
+            svg += `<circle id="dial-tip" cx="95" cy="${95 - R1}" r="3.5" fill="#e10600"/>`;
+            svg += `</g>`;
+            svg += `<circle cx="95" cy="95" r="3" fill="#ffffff" stroke="#e10600" stroke-width="1"/>`;
+            svg += `</svg>`;
+            el.innerHTML = svg;
+            
+            dial.needle = document.getElementById('dial-needle');
+            dial.tip = document.getElementById('dial-tip');
+            dial.markers = firing.map((_, i) => document.getElementById(`dial-mc-${i}`));
+            dial.lastFlash = firing.map(() => -1);
+            dial.R1 = R1; dial.R2 = R2;
+        }
+        
+        function updateFiringDial() {
+            if (!dial.needle) return;
+            dial.needle.setAttribute('transform', `rotate(${(cycleAngle % 360).toFixed(1)} 95 95)`);
+            // La pointe indique l'anneau actif (tour 1 ou 2)
+            dial.tip.setAttribute('cy', (95 - (cycleAngle < 360 ? dial.R1 : dial.R2)).toFixed(1));
+            // Flash des marqueurs (réutilise l'intensité de combustion 3D), écrit seulement si changement
+            dial.markers.forEach((m, i) => {
+                if (!m || !combustionStates[i]) return;
+                const q = Math.round(combustionStates[i].intensity * 10);
+                if (q !== dial.lastFlash[i]) {
+                    dial.lastFlash[i] = q;
+                    const t = q / 10;
+                    m.setAttribute('fill', t > 0.05 ? `rgb(226,${Math.round(30 + 70 * t)},0)` : '#ffffff');
+                    m.setAttribute('stroke', t > 0.05 ? '#e10600' : '#b9bec8');
+                }
+            });
+        }
+        
+        // ============ SÉQUENCES DE CONDUITE ============
+        // Compte-tours SVG + scénarios scriptés de trajectoires de régime.
+        // Pendant une séquence : inertie volant réduite (0.05 s) pour suivre la
+        // trajectoire au plus près — la dynamique est encodée dans le scénario.
+        
+        const TACH_MAX = 9000, TACH_SWEEP = 240;
+        let TACH_REDLINE = 7500;
+        const tacho = { needle: null, rpmText: null, gearText: null, built: false };
+        
+        function tachAngle(rpm) {
+            return -TACH_SWEEP / 2 + (Math.min(rpm, TACH_MAX) / TACH_MAX) * TACH_SWEEP;
+        }
+        
+        function tachPoint(rpm, radius) {
+            const a = (tachAngle(rpm) - 90) * Math.PI / 180;
+            return { x: 130 + radius * Math.cos(a), y: 130 + radius * Math.sin(a) };
+        }
+        
+        function buildTacho() {
+            if (tacho.built) return;
+            const R = 108;
+            let svg = `<svg width="260" height="260" viewBox="0 0 260 260">`;
+            svg += `<circle cx="130" cy="130" r="122" fill="#ffffff" stroke="#d8dbe0" stroke-width="2"/>`;
+            // Zone rouge (arc de redline a max)
+            const p1 = tachPoint(TACH_REDLINE, R), p2 = tachPoint(TACH_MAX, R);
+            svg += `<path d="M ${p1.x.toFixed(1)} ${p1.y.toFixed(1)} A ${R} ${R} 0 0 1 ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}" fill="none" stroke="#e10600" stroke-width="12" opacity="0.9"/>`;
+            // Graduations + chiffres (x1000)
+            for (let r = 0; r <= TACH_MAX; r += 500) {
+                const major = r % 1000 === 0;
+                const a = tachPoint(r, R + 6), b = tachPoint(r, R - (major ? 12 : 6));
+                const col = r >= TACH_REDLINE ? '#e10600' : '#3a3f48';
+                svg += `<line x1="${a.x.toFixed(1)}" y1="${a.y.toFixed(1)}" x2="${b.x.toFixed(1)}" y2="${b.y.toFixed(1)}" stroke="${col}" stroke-width="${major ? 2.5 : 1}"/>`;
+                if (major) {
+                    const t = tachPoint(r, R - 26);
+                    svg += `<text x="${t.x.toFixed(1)}" y="${(t.y + 5).toFixed(1)}" class="tacho-num"${r >= TACH_REDLINE ? ' fill="#e10600"' : ''}>${r / 1000}</text>`;
+                }
+            }
+            svg += `<text x="130" y="92" class="tacho-unit">tr/min × 1000</text>`;
+            // Aiguille
+            svg += `<g id="tacho-needle" transform="rotate(${tachAngle(1000)} 130 130)">`;
+            svg += `<polygon points="127,130 130,${130 - R + 4} 133,130" fill="#e10600"/>`;
+            svg += `<polygon points="127,130 130,148 133,130" fill="#8a0e08"/>`;
+            svg += `</g>`;
+            svg += `<circle cx="130" cy="130" r="9" fill="#f4f5f7" stroke="#9aa1ab" stroke-width="2"/>`;
+            // Affichages numeriques
+            svg += `<text x="130" y="190" class="tacho-rpm" id="tacho-rpm">----</text>`;
+            svg += `<text x="130" y="215" class="tacho-gear" id="tacho-gear">N</text>`;
+            svg += `</svg>`;
+            document.getElementById('tacho').innerHTML = svg;
+            tacho.needle = document.getElementById('tacho-needle');
+            tacho.rpmText = document.getElementById('tacho-rpm');
+            tacho.gearText = document.getElementById('tacho-gear');
+            tacho.built = true;
+        }
+        
+        function updateTacho(rpm, gear) {
+            if (!tacho.built) return;
+            tacho.needle.setAttribute('transform', `rotate(${tachAngle(rpm).toFixed(1)} 130 130)`);
+            tacho.rpmText.textContent = Math.round(rpm / 10) * 10;
+            if (gear !== undefined) tacho.gearText.textContent = gear;
+        }
+        
+        // --- Briques de scénario ---
+        const easeIO = p => p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+        const HOLD = (dur, rpm, gear) => ({ dur, fn: () => ({ rpm, gear }) });
+        const RAMP = (dur, a, b, gear, ease) => ({ dur, fn: p => ({ rpm: a + (b - a) * (ease ? easeIO(p) : p), gear }) });
+        // Coupure d'injection (quickshifter) : le son se coupe, le regime decroit a peine
+        const QSHIFT = (dur, rpm, gear) => ({ dur, fn: p => ({ rpm: rpm * (1 - 0.03 * p), gear, cut: true }) });
+        // Passage meca : debrayage (le regime retombe, sans plonger) puis embrayage
+        const MSHIFT = (dur, a, b, gear) => ({ dur, fn: p => {
+            const low = Math.max(1200, b - 450);
+            return p < 0.6
+                ? { rpm: a + (low - a) * (p / 0.6), gear }
+                : { rpm: low + (b - low) * ((p - 0.6) / 0.4), gear };
+        }});
+        // Retrogradage meca : leger creux au debrayage puis blip rev-match vers le haut
+        const DSHIFT = (dur, a, b, gear) => ({ dur, fn: p => {
+            const low = a - 250;
+            return p < 0.45
+                ? { rpm: a + (low - a) * (p / 0.45), gear }
+                : { rpm: low + (b - low) * ((p - 0.45) / 0.55), gear };
+        }});
+        
+        // Sequence voiture generique : seules les transitions de rapport changent
+        // entre ConvCouple souple/rapide, DCT et meca.
+        function carSeq(up, down) {
+            return [
+                HOLD(4, 900, 'N'),
+                RAMP(5, 900, 3500, '1'),
+                ...up(3500, 2500, '2'),  RAMP(4, 2500, 6200, '2'),
+                ...up(6200, 4950, '3'),  RAMP(3.5, 4950, 6200, '3'),
+                ...up(6200, 5150, '4'),  RAMP(4.5, 5150, 6200, '4'),
+                ...up(6200, 5300, '5'),  RAMP(5, 5300, 6000, '5'),
+                RAMP(3, 6000, 2200, '5', true),
+                ...down(2200, 2750, '4'), RAMP(2.5, 2750, 1800, '4', true),
+                ...down(1800, 2300, '3'), RAMP(2, 2300, 1500, '3', true),
+                ...down(1500, 1900, '2'), RAMP(1.5, 1900, 1100, '2', true),
+                RAMP(2, 1100, 900, '1', true),
+                HOLD(3, 900, 'N')
+            ];
+        }
+        const torqueShift = (dur) => (a, b, g) => [RAMP(dur, a, b, g)];
+        
+        // Blip de retrogradage moto (autoblipper) : remontee franche du regime
+        const BLIP = (a, b, gear) => ({ dur: 0.15, fn: p => ({ rpm: a + (b - a) * p, gear }) });
+        
+        const SEQUENCES = {
+            moto: { name: 'Moto — 6 rapports, shifter + blipper', segs: [
+                HOLD(4, 1200, 'N'),
+                RAMP(1.6, 1200, 5000, '1'),
+                QSHIFT(0.07, 5000, '2'),
+                RAMP(2.0, 4000, 8000, '2'),
+                QSHIFT(0.07, 8000, '3'),
+                RAMP(2.6, 6550, 8200, '3'),
+                QSHIFT(0.07, 8200, '4'),
+                RAMP(3.2, 6900, 8200, '4'),
+                QSHIFT(0.07, 8200, '5'),
+                RAMP(4.0, 7050, 8200, '5'),
+                RAMP(2.5, 8200, 4500, '5', true),
+                BLIP(4500, 5200, '4'), RAMP(2, 5200, 3800, '4', true),
+                BLIP(3800, 4400, '3'), RAMP(1.8, 4400, 3000, '3', true),
+                BLIP(3000, 3500, '2'), RAMP(1.5, 3500, 2200, '2', true),
+                BLIP(2200, 2550, '1'), RAMP(2, 2550, 1200, '1', true),
+                HOLD(3, 1200, 'N')
+            ]},
+            autoD: { name: 'Boîte auto (conv. couple) — mode D', segs: carSeq(torqueShift(0.25), torqueShift(0.25)) },
+            autoS: { name: 'Boîte auto (conv. couple) — Sport', segs: carSeq(torqueShift(0.12), torqueShift(0.12)) },
+            dct:   { name: 'Robot double embrayage', segs: carSeq(torqueShift(0.08), torqueShift(0.08)) },
+            meca:  { name: 'Boîte méca — débrayage/embrayage', segs: carSeq(
+                (a, b, g) => [MSHIFT(0.5, a, b, g)],
+                (a, b, g) => [DSHIFT(0.45, a, b, g)]
+            )},
+            cvt: { name: 'CVT — variation continue', segs: [
+                HOLD(3, 1000, 'D'),
+                RAMP(2.5, 1000, 4000, 'D', true),
+                HOLD(4, 4000, 'D'),
+                RAMP(1.5, 4000, 6000, 'D', true),
+                HOLD(3, 6000, 'D'),
+                RAMP(0.8, 6000, 4000, 'D', true),
+                HOLD(2, 4000, 'D'),
+                RAMP(0.8, 4000, 5200, 'D', true),
+                HOLD(2, 5200, 'D'),
+                RAMP(1.2, 5200, 2000, 'D', true),
+                HOLD(1.5, 2000, 'D'),
+                RAMP(1, 2000, 1000, 'D', true),
+                HOLD(1.5, 1000, 'N'),
+                { dur: 1.4, fn: p => ({ rpm: 1000 * (1 - p), gear: 'OFF', cut: true }) },
+                HOLD(0.8, 0, 'OFF')
+            ]}
+        };
+        
+        const seqEngine = {
+            running: false, raf: 0, t0: 0, segs: [], savedTau: null, lastCut: false,
+            
+            async start(key) {
+                const seq = SEQUENCES[key];
+                if (!seq) return;
+                if (sim.on) simSetOn(false);
+                if (!engineAudio.running) {
+                    try { await engineAudio.start(); } catch (e) { console.error(e); }
+                    const btn = document.getElementById('audio-toggle');
+                    btn.textContent = '🔇 Couper le son';
+                    btn.classList.add('audio-on');
+                }
+                this.cancel();
+                this.savedTau = engineAudio.tau;
+                engineAudio.send({ tau: 0.05 });
+                engineAudio.tau = 0.05; // le visuel synchro suit aussi
+                this.segs = seq.segs;
+                this.t0 = performance.now();
+                this.running = true;
+                this.lastCut = false;
+                document.getElementById('seq-status').textContent = seq.name;
+                document.querySelectorAll('.seq-buttons button').forEach(b => b.classList.remove('active'));
+                const idx = Object.keys(SEQUENCES).indexOf(key);
+                document.querySelectorAll('.seq-buttons button')[idx].classList.add('active');
+                this.tick();
+            },
+            
+            cancel() {
+                if (this.raf) cancelAnimationFrame(this.raf);
+                this.raf = 0;
+                this.running = false;
+            },
+            
+            stop() {
+                if (!this.running && !this.raf) return;
+                this.cancel();
+                // Restaurer l'inertie utilisateur et lever la coupure
+                const tau = this.savedTau !== null ? this.savedTau : parseFloat(document.getElementById('flywheel-slider').value);
+                engineAudio.tau = tau;
+                engineAudio.send({ tau: tau, cut: false });
+                document.getElementById('seq-status').textContent = 'Choisis une séquence de conduite';
+                document.querySelectorAll('.seq-buttons button').forEach(b => b.classList.remove('active'));
+                updateTacho(engineAudio.rpm, '-');
+            },
+            
+            tick() {
+                if (!this.running) return;
+                let t = (performance.now() - this.t0) / 1000;
+                let seg = null, p = 0;
+                for (const s of this.segs) {
+                    if (t < s.dur) { seg = s; p = t / s.dur; break; }
+                    t -= s.dur;
+                }
+                if (!seg) { this.stop(); return; }
+                
+                const st = seg.fn(Math.min(1, Math.max(0, p)));
+                const cut = !!st.cut;
+                const msg = { rpm: st.rpm };
+                if (cut !== this.lastCut) { msg.cut = cut; this.lastCut = cut; }
+                engineAudio.rpm = st.rpm;
+                engineAudio.send(msg);
+                
+                // Refleter sur le slider principal + compte-tours
+                const slider = document.getElementById('rpm-slider');
+                slider.value = Math.round(st.rpm);
+                document.getElementById('rpm-val').innerText = Math.round(st.rpm);
+                updateTacho(st.rpm, st.gear);
+                
+                this.raf = requestAnimationFrame(() => this.tick());
+            }
+        };
+        
+        window.startSeq = (key) => seqEngine.start(key);
+        
+        window.openSeqModal = function() {
+            const rl = engineSpecs().redline;
+            if (rl !== TACH_REDLINE) { TACH_REDLINE = rl; tacho.built = false; }
+            buildTacho();
+            document.getElementById('seq-modal').classList.remove('hidden');
+            if (!seqEngine.running) updateTacho(engineAudio.rpm, '-');
+        };
+        
+        window.closeSeqModal = function() {
+            // La sequence continue en arriere-plan (utile avec la 3D synchro)
+            document.getElementById('seq-modal').classList.add('hidden');
+        };
+        
+        function setupUI() {
+            document.getElementById('speed-slider').oninput = (e) => {
+                params.speed = parseFloat(e.target.value);
+                document.getElementById('speed-val').innerText = params.speed.toFixed(1);
+            };
+            document.getElementById('rpm-slider').oninput = (e) => {
+                const v = parseInt(e.target.value);
+                document.getElementById('rpm-val').innerText = v;
+                engineAudio.setRpm(v);
+            };
+            document.getElementById('muffler-slider').oninput = (e) => {
+                const v = parseInt(e.target.value);
+                document.getElementById('muffler-val').innerText = v;
+                engineAudio.setMuffler(v);
+            };
+            document.getElementById('vol-slider').oninput = (e) => {
+                const v = parseInt(e.target.value);
+                document.getElementById('vol-val').innerText = v;
+                engineAudio.setVolume(v / 100);
+            };
+            document.getElementById('sync-3d').onchange = (e) => {
+                params.syncMode = e.target.checked;
+            };
+            const applyBoreStroke = () => {
+                engineAudio.setBoreStroke(params.bore, params.stroke);
+                invalidateGeoms();
+                buildEngine();
+            };
+            document.getElementById('bore-slider').oninput = (e) => {
+                params.bore = parseInt(e.target.value);
+                document.getElementById('bore-val').innerText = params.bore;
+                applyBoreStroke();
+            };
+            document.getElementById('stroke-slider').oninput = (e) => {
+                params.stroke = parseInt(e.target.value);
+                document.getElementById('stroke-val').innerText = params.stroke;
+                applyBoreStroke();
+            };
+            document.getElementById('flywheel-slider').oninput = (e) => {
+                const v = parseFloat(e.target.value);
+                document.getElementById('flywheel-val').innerText = v.toFixed(2);
+                engineAudio.setTau(v);
+                sim.J = 0.06 + v * 0.42;   // 0.09 → 0.56 kg·m²
+                if (flywheelMesh) flywheelMesh.scale.y = 0.25 + (v / 1.2) * 0.9;
+            };
+            const applyColl = () => {
+                const len = parseFloat(document.getElementById('coll-slider').value);
+                const g = parseInt(document.getElementById('collg-slider').value) / 100;
+                document.getElementById('coll-val').innerText = len.toFixed(2);
+                document.getElementById('collg-val').innerText = Math.round(g * 100);
+                engineAudio.setCollector(len, g);
+            };
+            document.getElementById('coll-slider').oninput = applyColl;
+            document.getElementById('collg-slider').oninput = applyColl;
+            document.getElementById('sim-on').onchange = (e) => simSetOn(e.target.checked);
+            document.getElementById('thr-slider').oninput = (e) => {
+                sim.thrUser = parseInt(e.target.value) / 100;
+                document.getElementById('thr-val').innerText = e.target.value;
+                if (!sim.on) simSetOn(true);
+                sim.dyno.active = false;
+            };
+            document.getElementById('load-slider').oninput = (e) => {
+                sim.load = parseInt(e.target.value);
+                document.getElementById('load-val').innerText = e.target.value;
+                sim.dyno.active = false;
+            };
+            document.getElementById('slowmo-slider').oninput = (e) => {
+                sim.slowmo = [1, 10, 50, 200][parseInt(e.target.value)];
+                document.getElementById('slowmo-val').innerText = '×' + sim.slowmo;
+            };
+            document.getElementById('tune-slider').oninput = (e) => {
+                params.tuneRpm = parseInt(e.target.value);
+                document.getElementById('tune-val').innerText = params.tuneRpm;
+                drawCurves();
+            };
+        }
+
+        // Calcul correct de la différence angulaire sur 720°
+        function angleDiff720(a, b) {
+            let diff = Math.abs(a - b);
+            if (diff > 360) diff = 720 - diff;
+            return diff;
+        }
+
+        let lastFrameT = 0, visRpm = 1100;
+        function animate(now) {
+            requestAnimationFrame(animate);
+            if (now === undefined) now = performance.now();
+            let frameDt = (now - lastFrameT) / 1000;
+            lastFrameT = now;
+            if (frameDt <= 0 || frameDt > 0.1) frameDt = 0.016;
+
+            // Simulation dynamique : le régime émerge de la physique
+            if (sim.on && !params.paused) { simStep(frameDt); updateSimReadout(now); }
+
+            // Progression sur 720°
+            const prevCycle = cycleAngle;
+            if (params.paused) {
+                visRpm = params.syncMode ? visRpm : engineAudio.rpm;
+            } else if (sim.on) {
+                visRpm = sim.rpm;
+                cycleAngle = (cycleAngle + sim.omega * (180 / Math.PI) / sim.slowmo * frameDt) % 720;
+            } else if (params.syncMode) {
+                // Régime visuel : même inertie de volant moteur que l'audio
+                visRpm += (engineAudio.rpm - visRpm) * (1 - Math.exp(-frameDt / engineAudio.tau));
+                cycleAngle = (cycleAngle + visRpm * 6 * frameDt) % 720;
+            } else {
+                visRpm = engineAudio.rpm;
+                cycleAngle = (cycleAngle + params.speed * 120 * frameDt) % 720;
+            }
+            const frameStep = ((cycleAngle - prevCycle) % 720 + 720) % 720;
+            const combDecay = Math.exp(-frameDt / 0.09);
+            
+            // Afficheurs (écrits uniquement quand la valeur change)
+            const angleInt = Math.floor(cycleAngle);
+            if (angleInt !== hud.lastAngle) {
+                hud.lastAngle = angleInt;
+                hud.angleEl.innerText = angleInt.toString().padStart(3, '0');
+            }
+            const tourNow = cycleAngle < 360 ? '1' : '2';
+            if (tourNow !== hud.lastTour) {
+                hud.lastTour = tourNow;
+                hud.tourEl.innerText = tourNow;
+            }
+            // Grand affichage : régime réel suivi, ou régime visuel équivalent en pédago
+            const rpmShow = (params.syncMode || sim.on) ? Math.round(visRpm / 10) * 10 : Math.round(params.speed * 20 * 10) / 10;
+            if (rpmShow !== hud.lastRpm) {
+                hud.lastRpm = rpmShow;
+                hud.rpmEl.innerText = rpmShow;
+            }
+            const modeNow = sim.on ? (sim.slowmo > 1 ? 'SIMULÉ · RALENTI ×' + sim.slowmo : 'SIMULÉ') : (params.syncMode ? 'RÉGIME RÉEL' : 'RALENTI PÉDAGOGIQUE');
+            if (modeNow !== hud.lastMode) {
+                hud.lastMode = modeNow;
+                document.getElementById('mode-display').textContent = modeNow;
+            }
+
+            // Rotation vilebrequin (angle physique 0-360)
+            crankshaft.rotation.x = THREE.MathUtils.degToRad(cycleAngle % 360);
+
+            params.cylinders.forEach((cyl, i) => {
+                const bank = cyl.bank || params.banks[0];
+                const bankAngle = bank.angle;
+                const bankRad = THREE.MathUtils.degToRad(bankAngle);
+                const manetonOffset = cyl.angle;
+                
+                // === PHYSIQUE VECTORIELLE ===
+                
+                // Position du maneton (dans le plan YZ, sur le vilebrequin)
+                const manetonPos = computeManetonPosition(cycleAngle, manetonOffset, params.crankRadius);
+                
+                // Position du piston (sur l'axe du banc)
+                const pistonPos = computePistonPosition(cycleAngle, manetonOffset, bankAngle, params.crankRadius, params.rodLength);
+                
+                // Positionner le piston
+                cyl.meshes.piston.position.set(cyl.x, pistonPos.y, pistonPos.z);
+                cyl.meshes.piston.rotation.x = bankRad;
+                
+                // Positionner la flamme (au-dessus du piston sur l'axe du banc)
+                const flameDistance = pistonPos.distance + 1.5;
+                const flameY = flameDistance * Math.cos(bankRad);
+                const flameZ = flameDistance * Math.sin(bankRad);
+                cyl.meshes.flameGroup.position.set(cyl.x, flameY, flameZ);
+                
+                // Positionner la bielle entre le maneton et le piston
+                const rodMidY = (pistonPos.y + manetonPos.y) / 2;
+                const rodMidZ = (pistonPos.z + manetonPos.z) / 2;
+                cyl.meshes.rod.position.set(cyl.x, rodMidY, rodMidZ);
+                
+                // Orienter et dimensionner la bielle
+                const dy = pistonPos.y - manetonPos.y;
+                const dz = pistonPos.z - manetonPos.z;
+                const actualRodLength = Math.sqrt(dy*dy + dz*dz);
+                cyl.meshes.rod.rotation.x = Math.atan2(dz, dy);
+                cyl.meshes.rod.scale.y = actualRodLength / params.rodLength;
+
+                // === PHASE DU CYCLE ===
+                // L'angle local détermine où en est ce cylindre dans son cycle 4 temps
+                const localCycleAngle = computeLocalCycleAngle(cycleAngle, manetonOffset, bankAngle);
+                const phase = getPhaseFromLocalAngle(localCycleAngle);
+                
+                // DOM et couleur de chambre : uniquement au changement de phase,
+                // et texte gelé quand le pas par frame rend l'info illisible (régime réel)
+                if (phase.name !== cyl.lastPhaseName) {
+                    cyl.lastPhaseName = phase.name;
+                    if (frameStep < 60 && cyl.ui && cyl.ui.phaseEl) {
+                        cyl.ui.phaseEl.textContent = phase.name.toUpperCase();
+                        cyl.ui.phaseEl.className = `cyl-phase ${phase.class}`;
+                    }
+                    if (cyl.meshes.chamberMat) {
+                        cyl.meshes.chamberMat.color.setHex(phase.color);
+                    }
+                }
+
+                // === COMBUSTION ===
+                const distanceToPMH = Math.abs(localCycleAngle - 360);
+                const firingWindow = 30;
+                
+                if (!combustionStates[i]) combustionStates[i] = { intensity: 0 };
+                const cs = combustionStates[i];
+                
+                // Décroissance temporelle (indépendante du framerate)
+                cs.intensity *= combDecay;
+                if (cs.intensity < 0.01) cs.intensity = 0;
+                
+                // Déclenchement par franchissement de l'angle d'allumage : fiable même
+                // quand le pas angulaire par frame dépasse la fenêtre (régime réel)
+                const fires = !cyl.dead && !(sim.on && (!sim.ign || sim.limiter));
+                if (fires && cyl.firingAngle !== undefined && frameStep > 0) {
+                    const dDeg = ((cyl.firingAngle - prevCycle) % 720 + 720) % 720;
+                    if (dDeg < frameStep) cs.intensity = sim.on ? Math.max(0.35, sim.thr) : 1;
+                }
+                
+                // À vitesse pédagogique, la fenêtre angulaire donne la montée avant le PMH
+                if (fires && frameStep < firingWindow && distanceToPMH < firingWindow) {
+                    const targetIntensity = Math.pow(1 - (distanceToPMH / firingWindow), 0.5);
+                    cs.intensity = Math.max(cs.intensity, targetIntensity);
+                }
+                
+                const intensity = combustionStates[i].intensity;
+                
+                // Application des effets visuels
+                const card = cyl.ui ? cyl.ui.card : null;
+                const firingNow = intensity > 0.1;
+                
+                if (firingNow) {
+                    cyl.meshes.pistonMat.emissive.setRGB(intensity, intensity * 0.3, 0);
+                    cyl.meshes.pistonMat.emissiveIntensity = intensity * 2;
+                    cyl.meshes.sparkCore.material.opacity = intensity * 0.9;
+                    cyl.meshes.sparkCore.scale.setScalar(0.5 + intensity * 0.8);
+                    cyl.meshes.sparkHalo.material.opacity = intensity * 0.5;
+                    cyl.meshes.sparkHalo.scale.setScalar(0.8 + intensity * 1.5);
+                    cyl.meshes.fireLight.intensity = intensity * 3;
+                    if (card && !cyl.wasFiring) card.classList.add('firing');
+                } else if (cyl.wasFiring) {
+                    cyl.meshes.pistonMat.emissive.setHex(0x000000);
+                    cyl.meshes.pistonMat.emissiveIntensity = 0;
+                    cyl.meshes.sparkCore.material.opacity = 0;
+                    cyl.meshes.sparkHalo.material.opacity = 0;
+                    cyl.meshes.fireLight.intensity = 0;
+                    if (card) card.classList.remove('firing');
+                }
+                cyl.wasFiring = firingNow;
+            });
+
+            updateFiringDial();
+            updateFiringStrip();
+            updateCurvesCursor(visRpm, cycleAngle);
+            renderer.render(scene, camera);
+        }
+
+        function onResize() {
+            const container = document.getElementById('canvas-container');
+            camera.aspect = container.clientWidth / container.clientHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(container.clientWidth, container.clientHeight);
+        }
+
+        // ============ EXPORT GIF ============
+        
+        function cancelExport() {
+            exportCancelled = true;
+        }
+        
+        function updateEngineState(angle) {
+            // Met à jour l'état du moteur pour un angle donné (sans RAF)
+            crankshaft.rotation.x = THREE.MathUtils.degToRad(angle % 360);
+            
+            params.cylinders.forEach((cyl, i) => {
+                const bank = cyl.bank || params.banks[0];
+                const bankAngle = bank.angle;
+                const bankRad = THREE.MathUtils.degToRad(bankAngle);
+                const manetonOffset = cyl.angle;
+                
+                // Position du maneton
+                const manetonPos = computeManetonPosition(angle, manetonOffset, params.crankRadius);
+                
+                // Position du piston
+                const pistonPos = computePistonPosition(angle, manetonOffset, bankAngle, params.crankRadius, params.rodLength);
+                
+                cyl.meshes.piston.position.set(cyl.x, pistonPos.y, pistonPos.z);
+                cyl.meshes.piston.rotation.x = bankRad;
+                
+                // Flamme
+                const flameDistance = pistonPos.distance + 1.5;
+                const flameY = flameDistance * Math.cos(bankRad);
+                const flameZ = flameDistance * Math.sin(bankRad);
+                cyl.meshes.flameGroup.position.set(cyl.x, flameY, flameZ);
+                
+                // Bielle
+                const rodMidY = (pistonPos.y + manetonPos.y) / 2;
+                const rodMidZ = (pistonPos.z + manetonPos.z) / 2;
+                cyl.meshes.rod.position.set(cyl.x, rodMidY, rodMidZ);
+                
+                const dy = pistonPos.y - manetonPos.y;
+                const dz = pistonPos.z - manetonPos.z;
+                const actualRodLength = Math.sqrt(dy*dy + dz*dz);
+                cyl.meshes.rod.rotation.x = Math.atan2(dz, dy);
+                cyl.meshes.rod.scale.y = actualRodLength / params.rodLength;
+                
+                // Combustion basée sur localCycleAngle
+                const localCycleAngle = computeLocalCycleAngle(angle, manetonOffset, bankAngle);
+                const phase = getPhaseFromLocalAngle(localCycleAngle);
+                
+                // Couleur de la chambre selon la phase
+                if (cyl.meshes.chamberMat) {
+                    cyl.meshes.chamberMat.color.setHex(phase.color);
+                }
+                
+                const distanceToPMH = Math.abs(localCycleAngle - 360);
+                const firingWindow = 30;
+                const intensity = distanceToPMH < firingWindow ? Math.pow(1 - (distanceToPMH / firingWindow), 0.5) : 0;
+                
+                if (intensity > 0.1) {
+                    cyl.meshes.pistonMat.emissive.setRGB(intensity, intensity * 0.3, 0);
+                    cyl.meshes.pistonMat.emissiveIntensity = intensity * 2;
+                    cyl.meshes.sparkCore.material.opacity = intensity * 0.9;
+                    cyl.meshes.sparkCore.scale.setScalar(0.5 + intensity * 0.8);
+                    cyl.meshes.sparkHalo.material.opacity = intensity * 0.5;
+                    cyl.meshes.sparkHalo.scale.setScalar(0.8 + intensity * 1.5);
+                    cyl.meshes.fireLight.intensity = intensity * 3;
+                } else {
+                    cyl.meshes.pistonMat.emissive.setHex(0x000000);
+                    cyl.meshes.pistonMat.emissiveIntensity = 0;
+                    cyl.meshes.sparkCore.material.opacity = 0;
+                    cyl.meshes.sparkHalo.material.opacity = 0;
+                    cyl.meshes.fireLight.intensity = 0;
+                }
+            });
+        }
+        
+        async function exportGIF() {
+            if (isExporting) return;
+            isExporting = true;
+            exportCancelled = false;
+            
+            const modal = document.getElementById('export-modal');
+            const exportCanvas = document.getElementById('export-canvas');
+            const progressBar = document.getElementById('export-progress-bar');
+            const statusEl = document.getElementById('export-status');
+            const exportBtn = document.getElementById('export-btn');
+            
+            modal.classList.remove('hidden');
+            exportBtn.disabled = true;
+            progressBar.style.width = '0%';
+            
+            // Sauvegarder l'état actuel
+            const savedCameraPos = camera.position.clone();
+            const savedCameraRot = camera.rotation.clone();
+            const savedSceneRot = scene.rotation.clone();
+            const savedAngle = cycleAngle;
+            const savedBackground = scene.background;
+            
+            // Calculer le centre du moteur
+            const box = new THREE.Box3().setFromObject(engineGroup);
+            const center = box.getCenter(new THREE.Vector3());
+            
+            // Cacher la grille pour l'export
+            const grid = scene.children.find(c => c.type === 'GridHelper');
+            if (grid) grid.visible = false;
+            
+            // Créer un renderer temporaire 512x512 avec alpha
+            const exportRenderer = new THREE.WebGLRenderer({ 
+                canvas: exportCanvas, 
+                antialias: true,
+                preserveDrawingBuffer: true,
+                alpha: true
+            });
+            exportRenderer.setSize(512, 512);
+            exportRenderer.setPixelRatio(1);
+            exportRenderer.setClearColor(0x000000, 0); // Fond transparent
+            
+            // Caméra fixe pour l'export (position identique pour tous les moteurs)
+            const exportCamera = new THREE.PerspectiveCamera(45, 1, 0.1, 1000);
+            const distance = 35; // Distance fixe
+            exportCamera.position.set(
+                distance * 0.7,
+                distance * 0.4,
+                distance * 0.7
+            );
+            exportCamera.lookAt(0, 3, 0); // Regarder un point fixe légèrement au-dessus du centre
+            
+            // Fond transparent pour l'export
+            scene.background = null;
+            
+            // Reset rotation de la scène pour l'export
+            scene.rotation.set(0, 0, 0);
+            
+            // Canvas temporaire pour la copie
+            const tempCanvas = document.createElement('canvas');
+            tempCanvas.width = 512;
+            tempCanvas.height = 512;
+            const tempCtx = tempCanvas.getContext('2d');
+            
+            // Configuration GIF avec transparence
+            const gif = new GIFEncoder(512, 512);
+            gif.setDelay(50);
+            gif.setTransparent(true);
+            
+            // 2 cycles = 1440°, on prend 48 frames
+            const totalFrames = 48;
+            const angleStep = 1440 / totalFrames;
+            
+            statusEl.textContent = 'Capture des frames...';
+            
+            // Capturer les frames
+            for (let frame = 0; frame < totalFrames; frame++) {
+                if (exportCancelled) break;
+                
+                const currentAngle = (frame * angleStep) % 720;
+                updateEngineState(currentAngle);
+                exportRenderer.render(scene, exportCamera);
+                
+                // Copier sur canvas 2D
+                tempCtx.clearRect(0, 0, 512, 512);
+                tempCtx.drawImage(exportCanvas, 0, 0);
+                gif.addFrame(tempCanvas);
+                
+                // Mise à jour progression
+                const progress = ((frame + 1) / totalFrames) * 80;
+                progressBar.style.width = progress + '%';
+                statusEl.textContent = `Capture: ${frame + 1}/${totalFrames}`;
+                
+                // Laisser l'UI respirer
+                await new Promise(r => setTimeout(r, 20));
+            }
+            
+            // Restaurer la grille
+            if (grid) grid.visible = true;
+            
+            if (exportCancelled) {
+                camera.position.copy(savedCameraPos);
+                camera.rotation.copy(savedCameraRot);
+                scene.rotation.copy(savedSceneRot);
+                scene.background = savedBackground;
+                cycleAngle = savedAngle;
+                modal.classList.add('hidden');
+                exportBtn.disabled = false;
+                isExporting = false;
+                exportRenderer.dispose();
+                return;
+            }
+            
+            statusEl.textContent = 'Génération du GIF...';
+            progressBar.style.width = '90%';
+            
+            await new Promise(r => setTimeout(r, 50));
+            
+            const blob = gif.finish();
+            
+            // Nom du fichier basé sur l'architecture
+            const archName = getArchitectureName();
+            
+            // Télécharger le GIF
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `moteur-${archName}.gif`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            
+            // Restaurer l'état
+            camera.position.copy(savedCameraPos);
+            camera.rotation.copy(savedCameraRot);
+            scene.rotation.copy(savedSceneRot);
+            scene.background = savedBackground;
+            cycleAngle = savedAngle;
+            if (grid) grid.visible = true;
+            
+            progressBar.style.width = '100%';
+            statusEl.textContent = 'Terminé!';
+            
+            setTimeout(() => {
+                modal.classList.add('hidden');
+                exportBtn.disabled = false;
+                isExporting = false;
+                exportRenderer.dispose();
+            }, 500);
+        }
+
+        init();
+    </script>
+</body>
+</html>

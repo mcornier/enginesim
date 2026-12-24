@@ -1,0 +1,628 @@
+{
+ "id": "v8-90-fp",
+ "name": "V8 90° flat-plane — Ferrari 458 (F136 FB)",
+ "identity": {
+  "maker": "Ferrari",
+  "engine_code": "F136 FB",
+  "vehicle": "458 Italia",
+  "years": "2009-2015",
+  "usage": "auto",
+  "keywords": [
+   "4497 cc",
+   "4.5",
+   "V8",
+   "flat-plane",
+   "vilebrequin plat",
+   "supercar",
+   "injection directe"
+  ]
+ },
+ "reference": {
+  "engine": "Ferrari F136 FB (458 Italia)",
+  "displacement_cc": 4497,
+  "power_kw": 425,
+  "power_rpm": 9000,
+  "torque_nm": 540,
+  "torque_rpm": 6000,
+  "sources": [
+   "https://www.encycarpedia.com/ferrari/09-458-italia-coupe",
+   "https://en.wikipedia.org/wiki/Ferrari_F136_engine"
+  ],
+  "notes": "Recoupé par recherche web : 94 x 81, RV 12,5, vilebrequin plat, injection directe, 425 kW à 9000, 540 Nm à 6000. Non recoupé (connaissance générale, à vérifier) ou estimé : ordre 1-5-3-7-4-8-2-6, lois de calage variable, bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie. Ordre des cylindres dans la configuration = position le long du vilebrequin : numéros constructeur 1-5-2-6-3-7-4-8."
+ },
+ "ignition_kind": "spark",
+ "bore_mm": 94,
+ "stroke_mm": 81,
+ "rod_length_mm": 140,
+ "compression_ratio": 12.5,
+ "banks": [
+  {
+   "name": "Banc droit",
+   "angle_deg": -45
+  },
+  {
+   "name": "Banc gauche",
+   "angle_deg": 45
+  }
+ ],
+ "cylinders": [
+  {
+   "bank": 0,
+   "crank_offset_deg": 315
+  },
+  {
+   "bank": 1,
+   "crank_offset_deg": 315
+  },
+  {
+   "bank": 0,
+   "crank_offset_deg": 495
+  },
+  {
+   "bank": 1,
+   "crank_offset_deg": 495
+  },
+  {
+   "bank": 0,
+   "crank_offset_deg": 135
+  },
+  {
+   "bank": 1,
+   "crank_offset_deg": 135
+  },
+  {
+   "bank": 0,
+   "crank_offset_deg": 675
+  },
+  {
+   "bank": 1,
+   "crank_offset_deg": 675
+  }
+ ],
+ "valvetrain": {
+  "intake": {
+   "count": 2,
+   "diameter_mm": 37,
+   "lift_mm": 12.1,
+   "open_deg": 4,
+   "close_deg": 51,
+   "ref_lift_mm": 1,
+   "flow_quality": 1.1,
+   "phaser": [
+    [
+     1000,
+     0
+    ],
+    [
+     3000,
+     18
+    ],
+    [
+     6000,
+     13
+    ],
+    [
+     9000,
+     3
+    ]
+   ],
+   "lift_curve": []
+  },
+  "exhaust": {
+   "count": 2,
+   "diameter_mm": 30,
+   "lift_mm": 11.1,
+   "open_deg": 46,
+   "close_deg": 9,
+   "ref_lift_mm": 1,
+   "flow_quality": 0.91,
+   "phaser": [
+    [
+     1000,
+     0
+    ],
+    [
+     4000,
+     6
+    ],
+    [
+     9000,
+     0
+    ]
+   ],
+   "lift_curve": []
+  }
+ },
+ "intake": {
+  "layout": "plenum",
+  "runner": [
+   {
+    "length_mm": 180,
+    "d_in_mm": 55.5,
+    "d_out_mm": 48
+   },
+   {
+    "length_mm": 145,
+    "d_in_mm": 48,
+    "d_out_mm": 44.5
+   }
+  ],
+  "throttle_d_mm": 67,
+  "throttle_count": 2,
+  "plenum_l": 7,
+  "airbox_l": 14,
+  "snorkel": {
+   "length_mm": 300,
+   "d_in_mm": 108,
+   "d_out_mm": 108
+  }
+ },
+ "fueling": {
+  "system": "direct_injection",
+  "fuel": "sp98",
+  "lambda_map": {
+   "rpm": [
+    800,
+    2000,
+    4000,
+    6000,
+    9100
+   ],
+   "load": [
+    0.15,
+    0.4,
+    0.7,
+    1
+   ],
+   "values": [
+    [
+     1,
+     1,
+     1,
+     1,
+     1
+    ],
+    [
+     1,
+     1,
+     1,
+     1,
+     1
+    ],
+    [
+     0.98,
+     1,
+     1,
+     0.98,
+     0.95
+    ],
+    [
+     0.92,
+     0.9,
+     0.88,
+     0.88,
+     0.87
+    ]
+   ]
+  },
+  "ignition_map": {
+   "rpm": [
+    800,
+    2000,
+    4000,
+    6000,
+    9100
+   ],
+   "load": [
+    0.15,
+    0.4,
+    0.7,
+    1
+   ],
+   "values": [
+    [
+     12,
+     28,
+     35,
+     38,
+     40
+    ],
+    [
+     11,
+     24,
+     31,
+     35,
+     37
+    ],
+    [
+     9,
+     19,
+     26,
+     31,
+     33
+    ],
+    [
+     8,
+     14,
+     21,
+     27,
+     30
+    ]
+   ]
+  },
+  "ignition_auto": true,
+  "injector": {
+   "flow_cc_min": 1000,
+   "per_cylinder": 1,
+   "end_of_injection_deg": 220,
+   "rail_bar": 200
+  }
+ },
+ "exhaust": {
+  "nodes": [
+   {
+    "id": "sil",
+    "label": "Silencieux arrière à clapets",
+    "kind": {
+     "chamber": {
+      "volume_l": 27.7
+     }
+    }
+   },
+   {
+    "id": "cold",
+    "label": "Collecteur 4 en 1 droit (1-4)",
+    "kind": "junction"
+   },
+   {
+    "id": "catd",
+    "label": "Catalyseur droit (1-4)",
+    "kind": {
+     "chamber": {
+      "volume_l": 2.3
+     }
+    }
+   },
+   {
+    "id": "colg",
+    "label": "Collecteur 4 en 1 gauche (5-8)",
+    "kind": "junction"
+   },
+   {
+    "id": "catg",
+    "label": "Catalyseur gauche (5-8)",
+    "kind": {
+     "chamber": {
+      "volume_l": 2.3
+     }
+    }
+   },
+   {
+    "id": "o1",
+    "label": "Sortie gauche",
+    "kind": "outlet"
+   },
+   {
+    "id": "o2",
+    "label": "Sortie centrale",
+    "kind": "outlet"
+   },
+   {
+    "id": "o3",
+    "label": "Sortie droite",
+    "kind": "outlet"
+   }
+  ],
+  "pipes": [
+   {
+    "id": "p1",
+    "label": "Primaire cyl. 1",
+    "from": {
+     "cylinder": 0
+    },
+    "to": "cold",
+    "segments": [
+     {
+      "length_mm": 70,
+      "d_in_mm": 42,
+      "d_out_mm": 42
+     },
+     {
+      "length_mm": 385,
+      "d_in_mm": 42,
+      "d_out_mm": 43.5
+     }
+    ],
+    "absorption": 0
+   },
+   {
+    "id": "p2",
+    "label": "Primaire cyl. 2",
+    "from": {
+     "cylinder": 2
+    },
+    "to": "cold",
+    "segments": [
+     {
+      "length_mm": 70,
+      "d_in_mm": 42,
+      "d_out_mm": 42
+     },
+     {
+      "length_mm": 385,
+      "d_in_mm": 42,
+      "d_out_mm": 43.5
+     }
+    ],
+    "absorption": 0
+   },
+   {
+    "id": "p3",
+    "label": "Primaire cyl. 3",
+    "from": {
+     "cylinder": 4
+    },
+    "to": "cold",
+    "segments": [
+     {
+      "length_mm": 70,
+      "d_in_mm": 42,
+      "d_out_mm": 42
+     },
+     {
+      "length_mm": 385,
+      "d_in_mm": 42,
+      "d_out_mm": 43.5
+     }
+    ],
+    "absorption": 0
+   },
+   {
+    "id": "p4",
+    "label": "Primaire cyl. 4",
+    "from": {
+     "cylinder": 6
+    },
+    "to": "cold",
+    "segments": [
+     {
+      "length_mm": 70,
+      "d_in_mm": 42,
+      "d_out_mm": 42
+     },
+     {
+      "length_mm": 385,
+      "d_in_mm": 42,
+      "d_out_mm": 43.5
+     }
+    ],
+    "absorption": 0
+   },
+   {
+    "id": "dd",
+    "label": "Descente droit (1-4)",
+    "from": {
+     "node": "cold"
+    },
+    "to": "catd",
+    "segments": [
+     {
+      "length_mm": 215,
+      "d_in_mm": 68,
+      "d_out_mm": 68
+     }
+    ],
+    "absorption": 0
+   },
+   {
+    "id": "md",
+    "label": "Liaison silencieux droit (1-4)",
+    "from": {
+     "node": "catd"
+    },
+    "to": "sil",
+    "segments": [
+     {
+      "length_mm": 535,
+      "d_in_mm": 68,
+      "d_out_mm": 68
+     }
+    ],
+    "absorption": 0
+   },
+   {
+    "id": "p5",
+    "label": "Primaire cyl. 5",
+    "from": {
+     "cylinder": 1
+    },
+    "to": "colg",
+    "segments": [
+     {
+      "length_mm": 70,
+      "d_in_mm": 42,
+      "d_out_mm": 42
+     },
+     {
+      "length_mm": 385,
+      "d_in_mm": 42,
+      "d_out_mm": 43.5
+     }
+    ],
+    "absorption": 0
+   },
+   {
+    "id": "p6",
+    "label": "Primaire cyl. 6",
+    "from": {
+     "cylinder": 3
+    },
+    "to": "colg",
+    "segments": [
+     {
+      "length_mm": 70,
+      "d_in_mm": 42,
+      "d_out_mm": 42
+     },
+     {
+      "length_mm": 385,
+      "d_in_mm": 42,
+      "d_out_mm": 43.5
+     }
+    ],
+    "absorption": 0
+   },
+   {
+    "id": "p7",
+    "label": "Primaire cyl. 7",
+    "from": {
+     "cylinder": 5
+    },
+    "to": "colg",
+    "segments": [
+     {
+      "length_mm": 70,
+      "d_in_mm": 42,
+      "d_out_mm": 42
+     },
+     {
+      "length_mm": 385,
+      "d_in_mm": 42,
+      "d_out_mm": 43.5
+     }
+    ],
+    "absorption": 0
+   },
+   {
+    "id": "p8",
+    "label": "Primaire cyl. 8",
+    "from": {
+     "cylinder": 7
+    },
+    "to": "colg",
+    "segments": [
+     {
+      "length_mm": 70,
+      "d_in_mm": 42,
+      "d_out_mm": 42
+     },
+     {
+      "length_mm": 385,
+      "d_in_mm": 42,
+      "d_out_mm": 43.5
+     }
+    ],
+    "absorption": 0
+   },
+   {
+    "id": "dg",
+    "label": "Descente gauche (5-8)",
+    "from": {
+     "node": "colg"
+    },
+    "to": "catg",
+    "segments": [
+     {
+      "length_mm": 215,
+      "d_in_mm": 68,
+      "d_out_mm": 68
+     }
+    ],
+    "absorption": 0
+   },
+   {
+    "id": "mg",
+    "label": "Liaison silencieux gauche (5-8)",
+    "from": {
+     "node": "catg"
+    },
+    "to": "sil",
+    "segments": [
+     {
+      "length_mm": 535,
+      "d_in_mm": 68,
+      "d_out_mm": 68
+     }
+    ],
+    "absorption": 0
+   },
+   {
+    "id": "fin1",
+    "label": "Embout gauche",
+    "from": {
+     "node": "sil"
+    },
+    "to": "o1",
+    "segments": [
+     {
+      "length_mm": 320,
+      "d_in_mm": 53,
+      "d_out_mm": 53
+     }
+    ],
+    "absorption": 0.25
+   },
+   {
+    "id": "fin2",
+    "label": "Embout centrale",
+    "from": {
+     "node": "sil"
+    },
+    "to": "o2",
+    "segments": [
+     {
+      "length_mm": 280,
+      "d_in_mm": 53,
+      "d_out_mm": 53
+     }
+    ],
+    "absorption": 0.25
+   },
+   {
+    "id": "fin3",
+    "label": "Embout droite",
+    "from": {
+     "node": "sil"
+    },
+    "to": "o3",
+    "segments": [
+     {
+      "length_mm": 320,
+      "d_in_mm": 53,
+      "d_out_mm": 53
+     }
+    ],
+    "absorption": 0.25
+   }
+  ]
+ },
+ "materials": {
+  "piston": {
+   "material": "alu_forged"
+  },
+  "pin": {
+   "material": "steel_forged_light"
+  },
+  "rod": {
+   "material": "steel_forged_light"
+  },
+  "crankshaft": {
+   "material": "steel_forged_heavy"
+  },
+  "intake_valve": {
+   "material": "steel_forged_light"
+  },
+  "exhaust_valve": {
+   "material": "steel_forged_light"
+  },
+  "flywheel_mass_kg": 4,
+  "flywheel_diameter_mm": 210
+ },
+ "operating": {
+  "idle_rpm": 900,
+  "redline_rpm": 9000,
+  "limiter_rpm": 9100,
+  "extra_inertia": 0.02,
+  "friction_scale": 0.88
+ }
+}

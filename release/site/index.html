@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Banc moteur 4 temps</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="top">
+  <h1>Banc moteur 4 temps</h1>
+  <div class="preset"><button type="button" id="engine" aria-haspopup="dialog" title="Changer de moteur (touche M)"><span id="engname"></span><kbd>M</kbd></button><button type="button" id="revert" hidden title="Revenir au réglage d'origine de ce moteur">Rétablir</button></div>
+  <div class="row tools">
+    <button type="button" id="undo" title="Annuler (Ctrl+Z)">Annuler</button><button type="button" id="redo" title="Refaire (Ctrl+Y)">Refaire</button>
+    <button type="button" id="filebtn" aria-expanded="false" aria-controls="file">Fichier</button>
+  </div>
+  <div class="row snd"><button type="button" id="sound" aria-pressed="false">Activer le son</button><input type="range" id="vol" min="0" max="1" step="0.01" value="0.6" aria-label="Volume"></div>
+</header>
+<div id="file" hidden></div>
+<div id="notice" class="strip" hidden></div>
+<div id="guide" class="strip" hidden></div>
+<main id="app">
+  <section id="stage" aria-label="Moteur en direct">
+    <div id="view"><div id="overlay"></div>
+      <div class="hud tl"><b id="name"></b><span id="sub"></span></div>
+      <div class="hud tr"><button type="button" data-view="trois">3/4</button><button type="button" data-view="face">Face</button><button type="button" data-view="profil">Profil</button><button type="button" data-view="dessus">Dessus</button><button type="button" id="dims" aria-pressed="false">Cotes</button></div>
+      <div class="hud bl" id="strip" aria-label="Ordre d'allumage, cliquer pour repérer un cylindre"></div>
+      <span class="hud br" id="load"></span>
+    </div>
+    <div class="transport">
+      <button type="button" id="pause" class="main">Pause</button>
+      <button type="button" id="back" aria-label="Reculer de 15 degrés">−15°</button><button type="button" id="fwd" aria-label="Avancer de 15 degrés">+15°</button>
+      <label class="slow"><span>Ralenti visuel <b id="slowval"></b></span><input type="range" id="slow" min="0" max="100" step="1" aria-label="Ralenti visuel"></label>
+      <label class="slow"><span>Cycle <b id="angval"></b></span><input type="range" id="scrub" min="0" max="720" step="1" aria-label="Position dans le cycle"></label>
+    </div>
+    <div class="schema"><canvas id="schema" role="img" aria-label="Pression en direct dans les conduits d'admission et d'échappement, à l'échelle"></canvas><div class="scale" title="Couleurs de l'échappement. L'admission a sa propre échelle, réglée sur sa dépression."><span>échappement</span><span id="pmin"></span><i></i><span id="pmax"></span></div></div>
+    <div id="drive"></div>
+  </section>
+  <div id="switch" role="group" aria-label="Panneau affiché"><button type="button" data-pane="conf" aria-pressed="true">Réglages</button><button type="button" data-pane="res" aria-pressed="false">Résultats au banc</button></div>
+  <section class="pane" id="conf" aria-label="Réglages"><div class="tabs" role="tablist"></div><div id="alerts"></div><div class="body" role="tabpanel"></div></section>
+  <section class="pane" id="res" aria-label="Résultats au banc"><div class="tabs" role="tablist"></div><div class="host" role="tabpanel"></div></section>
+</main>
+<div id="toasts" aria-live="polite"></div>
+<script src="vendor/three.min.js"></script>
+<script src="js/reliability.js"></script>
+<script src="js/util.js"></script>
+<script src="js/loader-site.js"></script>
+<script src="js/exhaust-models.js"></script>
+<script src="js/abi.js"></script>
+<script src="js/player-worklet.js"></script>
+<script src="js/store.js"></script>
+<script src="js/geometry.js"></script>
+<script src="js/view3d.js"></script>
+<script src="js/live.js"></script>
+<script src="js/exhaustview.js"></script>
+<script src="js/charts.js"></script>
+<script src="js/controls.js"></script>
+<script src="js/extras.js"></script>
+<script src="js/dials.js"></script>
+<script src="js/drive.js"></script>
+<script src="js/results.js"></script>
+<script src="js/config-tabs.js"></script>
+<script src="js/export.js"></script>
+<script src="js/picker.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

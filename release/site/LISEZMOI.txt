@@ -1,0 +1,7 @@
+Banc moteur 4 temps, site statique.
+Décompressez dans n'importe quel dossier servi en http(s) et ouvrez index.html. Aucun accès réseau externe.
+CSP compatible : script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; worker-src 'self'; font-src 'self'; connect-src 'self'.
+
+Composants tiers
+three.js r128, licence MIT : vendor/three-LICENSE.txt
+Barlow et Barlow Semi Condensed, SIL Open Font License 1.1 : fonts/OFL.txt
