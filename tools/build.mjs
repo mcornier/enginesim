@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const mock = process.argv.includes('--mock');
-const web = (f) => { const s = fs.readFileSync(path.join(root, 'web', f), 'utf8'); return f === 'index.html' ? titled(s) : s; };
+const web = (f) => { const s = fs.readFileSync(path.join(root, 'web', f), 'utf8').replace(/\r\n/g, '\n'); return f === 'index.html' ? titled(s) : s; };
 // La page s'appelle « Banc moteur » dès qu'un preset 2 temps est livré, « Banc moteur 4 temps » avant.
 const TWO = mock || fs.readdirSync(path.join(root, 'presets')).some((f) => f.endsWith('.json') && JSON.parse(fs.readFileSync(path.join(root, 'presets', f), 'utf8')).cycle === 'two_stroke');
 const titled = (s) => (TWO ? s.replaceAll('Banc moteur 4 temps', 'Banc moteur').replaceAll('Simulateur de moteur 4 temps', 'Simulateur de moteur 4 temps et 2 temps') : s);

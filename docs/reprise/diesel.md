@@ -48,3 +48,13 @@ cargo build --release -p enginesim-wasm --target wasm32-unknown-unknown && node 
 - Fins de ligne CRLF : les normaliser avant un `git merge-file`, sinon tout le fichier entre en conflit.
 
 ## Non-régression
+Comparaisons faites avant et après la fusion, avec les presets du 24/12 vers 16 h 10 :
+- banc : 35 presets essence, 279 points, qualité 0, aucun écart dans le CSV ;
+- son en direct : i1, i6-n52 et boxer-4, 6 s chacun, fichiers identiques au bit près.
+
+Tests lancés dans le dépôt après la fusion (16 h 27 à 16 h 40, d'autres agents modifiaient des presets) :
+- `cargo test --release --workspace` : aucun échec, 5 tests ignorés d'origine. Deux tests de `thermo_network` (v6-90, richesse) échouaient avant ma fusion comme après ; ils passent depuis la retouche du preset v6-90 par le calibrage.
+- `node crates/wasm/test.mjs` : presets, fuite mémoire et 1500 configurations aléatoires sans échec.
+- Temps réel (natif, 20 mm) : K9K 0,61 s de calcul par seconde, i4 0,51, sur une machine chargée. En wasm sous node : K9K 0.43. Dans le navigateur : non mesuré.
+
+Sur la branche `wip/diesel` : seule la compilation (tests compris) a été vérifiée, les tests n'y ont pas été relancés.

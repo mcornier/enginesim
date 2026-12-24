@@ -13,7 +13,7 @@ Dialogue, interface, commentaires et notes en **français**.
   dépend que de l'utilisateur ; les séquences ne partent jamais seules.
 - Nouveau champ de configuration : optionnel, avec valeur par défaut serde.
 - `web/js/mock.js` ne va jamais en production.
-- Fins de ligne mélangées (CRLF et LF) : garder celles du fichier, normaliser avant `git merge-file`.
+- Fins de ligne : LF partout, imposées par `.gitattributes`.
 - L'utilisateur juge à l'oreille ; nous ne pouvons que mesurer. Le dire, et fournir des WAV avant/après.
 - Le manager (session principale) délègue à des sous-agents, un propriétaire par fichier, une branche ou un worktree
   par chantier. Ne pas brider leur CPU.
