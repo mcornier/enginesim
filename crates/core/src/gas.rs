@@ -1,7 +1,7 @@
-//! Solveur d'Euler 1D a section variable (volumes finis, MUSCL-Hancock + HLLC), f32, SoA, SIMD 4 voies.
+//! Solveur d'Euler 1D a section variable (volumes finis, ordre 5 caracteristique a un pas + HLLC), f32, SoA, SIMD 4 voies.
 //!
 //! Tous les conduits d'un cote (admission ou echappement) vivent dans une seule `Grid` : chaque conduit
-//! occupe `n + 2` cases (une cellule fantome a chaque bout). La face `i` est la face GAUCHE de la case `i`.
+//! occupe `n + 4` cases (deux cellules fantomes a chaque bout). La face `i` est la face GAUCHE de la case `i`.
 //! Les flux des faces d'extremite sont ecrits par `network.rs` a partir des solveurs de bord ci-dessous.
 //! Aucune allocation ni branche dans les boucles de cellules.
 
@@ -12,6 +12,12 @@ const T_MAX: f32 = 3_600.0;
 const U_MAX: f32 = 1_600.0;
 /// Cases neutres avant la premiere case utile (lecture en i-1 permise).
 pub const BASE: usize = 4;
+/// Cellules fantomes a chaque bout de conduit (reconstruction sur i-2..i+2).
+const GHOSTS: usize = 2;
+/// Rapport de sections, sur les cinq cellules de la reconstruction, a partir duquel il y a une marche.
+const STEP_RATIO: f64 = 1.5;
+/// Saut entre cellules, en fraction de la pression, sous lequel l'onde est transportee sans limiteur.
+const CALM: f32 = 0.005;
 
 // ------------------------------------------------------------------ SIMD ---
 
@@ -196,7 +202,7 @@ macro_rules! soa { ($($n:ident),* $(,)?) => {
 } }
 soa!(
     // geometrie
-    area, inv_v, da, abar, iabar, ial, iar, inv_dx, inv_dxc, kp, km, kh, rtw,
+    area, inv_v, da, abar, iabar, ial, iar, inv_dx, inv_dxc, kp, km, kh, rtw, ho,
     // conservatives (par volume), primitives, vitesse du son, 1/rho
     r, e, u, p, b, f, c, ir,
     // etats predits face gauche / droite de chaque cellule
@@ -235,7 +241,7 @@ impl Grid {
     /// `pipes` : pour chaque conduit, sections des n+1 faces et n cellules.
     /// Retourne la grille et la case de la premiere cellule de chaque conduit.
     pub fn new(gamma: f64, pipes: &[(Vec<f64>, Vec<CellGeom>)]) -> (Grid, Vec<usize>) {
-        let total: usize = pipes.iter().map(|(_, c)| c.len() + 2).sum();
+        let total: usize = pipes.iter().map(|(_, c)| c.len() + 2 * GHOSTS).sum();
         let end = BASE + total;
         let len = end + 12;
         let mut s = Soa::new(len);
@@ -243,7 +249,7 @@ impl Grid {
         let mut k = BASE;
         for (faces, cells) in pipes {
             assert_eq!(faces.len(), cells.len() + 1);
-            let c0 = k + 1;
+            let c0 = k + GHOSTS;
             starts.push(c0);
             for (j, c) in cells.iter().enumerate() {
                 let i = c0 + j;
@@ -263,9 +269,18 @@ impl Grid {
                 s.s(F::rtw, i, (R_GAS * c.t_wall) as f32);
             }
             s.s(F::area, c0 + cells.len(), *faces.last().unwrap() as f32);
-            s.s(F::abar, c0 - 1, s.g(F::abar, c0));
-            s.s(F::abar, c0 + cells.len(), s.g(F::abar, c0 + cells.len() - 1));
-            k = c0 + cells.len() + 1;
+            for g in 1..=GHOSTS {
+                s.s(F::abar, c0 - g, s.g(F::abar, c0));
+                s.s(F::abar, c0 + cells.len() - 1 + g, s.g(F::abar, c0 + cells.len() - 1));
+            }
+            // ordre 5 la ou la section varie doucement ; aux marches, repli sur l'ordre 3 TVD
+            let ab: Vec<f64> = cells.iter().map(|c| c.volume / c.dx).collect();
+            for j in 0..ab.len() {
+                let (mut lo, mut hi) = (f64::MAX, 0.0f64);
+                for m in j.saturating_sub(2)..(j + 3).min(ab.len()) { lo = lo.min(ab[m]).min(faces[m]).min(faces[m + 1]); hi = hi.max(ab[m]).max(faces[m]).max(faces[m + 1]); }
+                s.s(F::ho, c0 + j, if hi < STEP_RATIO * lo { 1.0 } else { 0.0 });
+            }
+            k = c0 + cells.len() + GHOSTS;
         }
         let mut g = Grid { gamma, s, end, smax: 0.0 };
         // etat neutre lu par les rangs de bourrage du banc d'extremites
@@ -320,8 +335,11 @@ impl Grid {
         self.set_cell(i, w);
     }
 
-    /// Etats de face predits (MUSCL van Leer + demi-pas de Hancock) et flux HLLC, en une passe : l'etat
-    /// droit des cellules precedentes reste en registre. Les faces d'extremite sont ensuite ecrasees.
+    /// Etats de face predits et flux HLLC, en une passe : l'etat droit des cellules precedentes reste en
+    /// registre. Les faces d'extremite sont ensuite ecrasees.
+    /// Ondes acoustiques p +- rho c u : moyenne en temps, a la face, du polynome de degre 4 transporte a u +- c
+    /// (ordre 5 en espace et en temps, un seul pas), bornee par le limiteur de Suresh-Huynh qui preserve les
+    /// extrema lisses. Entropie et traceurs : van Leer / minmod, ordre 2.
     /// La vitesse est reconstruite via le debit volumique u*A : un changement de section, meme brusque,
     /// ne cree pas de saut de vitesse parasite a la face (reflexion exacte des marches).
     pub fn fluxes(&mut self, dt: f64) { dispatch!(self, fluxes_s, dt) }
@@ -334,13 +352,36 @@ impl Grid {
         let zero = F4::splat(0.0);
         let sixth = F4::splat(1.0 / 6.0);
         let hdt = F4::splat(0.5 * dt as f32);
-        let g = F4::splat(self.gamma as f32);
         let ig1 = F4::splat((1.0 / (self.gamma - 1.0)) as f32);
-        let (c3, c1) = (F4::splat(0.3), F4::splat(0.1));
+        let c1 = F4::splat(0.1);
+        let nu_max = (self.smax * dt).clamp(0.05, 1.0);
+        let steep = F4::splat(((1.0 - nu_max) / nu_max).min(4.0) as f32);
+        let lc = F4::splat(((1.0 - nu_max) / nu_max).min(1.0) as f32);
+        let (two, k6, k4, k5, k43) = (F4::splat(2.0), F4::splat(1.0 / 6.0), F4::splat(0.25), F4::splat(0.2), F4::splat(4.0 / 3.0));
+        let mm = |a: F4, b: F4| a.mul(b).gt(zero).and(b.abs().gt(a.abs()).sel(a, b));
+        // onde de nombre de Courant `n` ; d0..d3 : differences successives, d2 = a travers la face visee.
+        // Retourne l'increment cellule -> face, moyenne sur le pas.
+        let calm = F4::splat(CALM);
+        let wave = |rough: bool, ho: F4, n: F4, d0: F4, d1: F4, d2: F4, d3: F4| {
+            let (ka, kb, kc) = (d1.sub(d0), d2.sub(d1), d3.sub(d2));
+            let (ja, jb) = (kb.sub(ka), kc.sub(kb));
+            let t = jb.sub(two.add(n).mul(k5).mul(jb.sub(ja)));
+            let t = kb.add(ho.mul(two.sub(n)).mul(k4).mul(t));
+            let d = half.mul(one.sub(n)).mul(d2).sub(k6.mul(one.sub(n.mul(n))).mul(t));
+            if !rough { return d; }
+            let md = half.mul(d2.sub(ho.mul(mm(kb, kc))));
+            let ul = steep.mul(d1);
+            let lg = lc.mul(half.mul(d1).add(ho.mul(k43).mul(mm(ka, kb))));
+            let lo = zero.min(d2).min(md).max(zero.min(ul).min(lg));
+            let hi = zero.max(d2).max(md).min(zero.max(ul).max(lg));
+            d.max(lo).min(hi)
+        };
         // decalage constant : replie dans l'instruction d'acces en wasm
         macro_rules! ld { ($v:ident, $i:ident) => { F4::load(bp.add($i).add(F::$v as usize * st)) };
                           ($v:ident, $i:ident - 1) => { F4::load(bp.add($i).add(F::$v as usize * st - 1)) };
-                          ($v:ident, $i:ident + 1) => { F4::load(bp.add($i).add(F::$v as usize * st + 1)) } }
+                          ($v:ident, $i:ident - 2) => { F4::load(bp.add($i).add(F::$v as usize * st - 2)) };
+                          ($v:ident, $i:ident + 1) => { F4::load(bp.add($i).add(F::$v as usize * st + 1)) };
+                          ($v:ident, $i:ident + 2) => { F4::load(bp.add($i).add(F::$v as usize * st + 2)) } }
         macro_rules! st { ($v:ident, $i:expr, $x:expr) => { $x.store(bp.add($i).add(F::$v as usize * st)) } }
         // (valeur, differences amont et aval)
         macro_rules! diff { ($v:ident, $i:ident) => {{ let w = ld!($v, $i); (w, w.sub(ld!($v, $i - 1)), ld!($v, $i + 1).sub(w)) }} }
@@ -358,35 +399,50 @@ impl Grid {
             unsafe {
                 // --- reconstruction ; van Leer : demi-pente ab/(a+b) si ab > 0
                 let (r, ra, rb) = diff!(r, i);
-                let (p, pa, pb) = diff!(p, i);
+                let (p, p1, p2) = diff!(p, i);
                 let u = ld!(u, i);
                 let abar = ld!(abar, i);
                 let q = u.mul(abar);
-                let qa = q.sub(ld!(u, i - 1).mul(ld!(abar, i - 1)));
-                let qb = ld!(u, i + 1).mul(ld!(abar, i + 1)).sub(q);
+                let (qm, qp) = (ld!(u, i - 1).mul(ld!(abar, i - 1)), ld!(u, i + 1).mul(ld!(abar, i + 1)));
+                let (q1, q2) = (q.sub(qm), qp.sub(q));
+                let (p0, p3) = (ld!(p, i - 1).sub(ld!(p, i - 2)), ld!(p, i + 2).sub(ld!(p, i + 1)));
+                let (q0, q3) = (qm.sub(ld!(u, i - 2).mul(ld!(abar, i - 2))), ld!(u, i + 2).mul(ld!(abar, i + 2)).sub(qp));
                 let vl = |a: F4, b: F4| { let ab = a.mul(b); ab.gt(zero).and(ab.div(a.add(b))) };
-                let (dr, dp, dq) = (vl(ra, rb), vl(pa, pb), vl(qa, qb));
+                let c = ld!(c, i);
+                let ic = one.div(c);
+                let ic2 = ic.mul(ic);
+                let ds = vl(ra.sub(ic2.mul(p1)), rb.sub(ic2.mul(p2)));
                 let (b, db) = minmod!(b, i);
                 let (f, df) = minmod!(f, i);
-                // --- demi-pas (les demi-pentes portent le facteur 2 : h = dt/dx)
+                // --- transport des ondes sur le pas
                 let h2 = hdt.mul(ld!(inv_dx, i));
                 let h = h2.add(h2);
                 let hu = h.mul(u);
-                let ia = ld!(iabar, i);
-                let hq = h.mul(dq).mul(ia);
-                let uh = u.sub(u.mul(hq.sub(h2.mul(u).mul(ld!(da, i)).mul(ia)))).sub(h.mul(dp).mul(ld!(ir, i)));
-                let rh = r.sub(hu.mul(dr)).sub(r.mul(hq)).max(c3.mul(r));
-                let ph = p.sub(hu.mul(dp)).sub(g.mul(p).mul(hq)).max(c3.mul(p));
-                let bh = b.sub(hu.mul(db));
-                let fh = f.sub(hu.mul(df));
+                let hc = h.mul(c);
+                let (np, nm) = (hc.add(hu).max(zero).min(one), hc.sub(hu).max(zero).min(one));
+                let z = r.mul(c).mul(ld!(iabar, i)); // impedance rapportee au debit volumique
+                let (z0, z1, z2, z3) = (z.mul(q0), z.mul(q1), z.mul(q2), z.mul(q3));
+                let ho = ld!(ho, i);
+                // limiteur inutile (4 cellules a la fois) si aucun saut de pression ou de vitesse n'est raide
+                let e = |a: F4, b: F4, c: F4, d: F4| a.abs().max(b.abs()).max(c.abs()).max(d.abs());
+                let rough = e(p0, p1, p2, p3).max(e(z0, z1, z2, z3)).gt(calm.mul(p)).any();
+                let dp = wave(rough, ho, np, p0.add(z0), p1.add(z1), p2.add(z2), p3.add(z3));
+                let dm = wave(rough, ho, nm, z3.sub(p3), z2.sub(p2), z1.sub(p1), z0.sub(p0));
+                // vers l'aval : +dp a droite, -dp a gauche ; vers l'amont : +dm a gauche, -dm a droite
+                let dr = half.mul(dp.sub(dm));
+                let dk = ic2.mul(dr);
+                let iz = half.mul(abar).mul(ld!(ir, i)).mul(ic);
+                let qh = q.add(h2.mul(u).mul(u).mul(ld!(da, i)));
                 let (rm, pm) = (c1.mul(r), c1.mul(p));
-                let c = ld!(c, i);
                 let cu = c.max(u.abs());
                 let ncu = zero.sub(cu);
-                let qh = uh.mul(abar);
-                let (rr, rrs) = (rh.sub(dr).max(rm), rh.add(dr).max(rm));
+                let sh = r.sub(hu.mul(ds));
+                let (rr, rrs) = (sh.sub(ds).sub(dk).max(rm), sh.add(ds).add(dk).max(rm));
+                let dq = iz.mul(dp.add(dm));
                 let (ur, urs) = (qh.sub(dq).mul(ld!(ial, i)).min(cu).max(ncu), qh.add(dq).mul(ld!(iar, i)).min(cu).max(ncu));
-                let (pr, prs) = (ph.sub(dp).max(pm), ph.add(dp).max(pm));
+                let (pr, prs) = (p.sub(dr).max(pm), p.add(dr).max(pm));
+                let bh = b.sub(hu.mul(db));
+                let fh = f.sub(hu.mul(df));
                 let (br, brs) = (bh.sub(db), bh.add(db));
                 let (fr, frs) = (fh.sub(df), fh.add(df));
                 st!(lr, i, rr); st!(lu, i, ur); st!(lp, i, pr); st!(lb, i, br); st!(lf, i, fr);
@@ -468,8 +524,11 @@ impl Grid {
             unsafe {
                 let k = dtv.mul(ld!(inv_v, i));
                 let (ro, uo) = (ld!(r, i), ld!(u, i));
-                let ph = half.mul(ld!(lp, i).add(ld!(rp, i)));
-                let r = ro.add(k.mul(ld!(fr, i).sub(ld!(fr, i + 1)))).max(rmin);
+                let dro = k.mul(ld!(fr, i).sub(ld!(fr, i + 1)));
+                let r = ro.add(dro).max(rmin);
+                // pression de paroi a mi-pas : p + 1/2 c2 d(rho)
+                let c0 = ld!(c, i);
+                let ph = ld!(p, i).add(half.mul(c0).mul(c0).mul(dro)).max(pmin);
                 let m = ro.mul(uo).add(k.mul(ld!(fm, i).sub(ld!(fm, i + 1)).add(ph.mul(ld!(da, i)))));
                 let e = ld!(e, i).add(k.mul(ld!(fe, i).sub(ld!(fe, i + 1))));
                 let rb = ro.mul(ld!(b, i)).add(k.mul(ld!(fb, i).sub(ld!(fb, i + 1))));
@@ -1067,6 +1126,11 @@ impl EndBank {
                 *w(F::r, g) = ex(o(B::orho), *w(F::r, c));
                 *w(F::p, g) = ex(o(B::op), *w(F::p, c));
                 *w(F::u, g) = 2.0 * o(B::ov) * o(B::sign) * o(B::ga) - *w(F::u, c);
+                // deuxieme fantome : prolongement lineaire
+                let g2 = 2 * g - c;
+                *w(F::p, g2) = ex(*w(F::p, g), *w(F::p, c));
+                *w(F::u, g2) = 2.0 * *w(F::u, g) - *w(F::u, c);
+                *w(F::r, g2) = *w(F::r, g);
                 *w(F::b, g) = o(B::ob);
                 *w(F::f, g) = o(B::of);
             }

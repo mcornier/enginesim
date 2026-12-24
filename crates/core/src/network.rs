@@ -98,8 +98,22 @@ const K_FILTER: f64 = 3.5;
 const K_SILENCER: f64 = 0.8;
 /// Papillon grand ouvert : axe et volet (plage 0,1-0,3).
 const K_SHAFT: f64 = 0.20;
-/// CFL visee en debut de pas (le schema est stable jusqu'a 1 ; garde-fou a 0,95 dans `step`).
-const CFL: f64 = 0.85;
+/// CFL visee en debut de pas (le schema est stable jusqu'a 1 ; garde-fou a 0,98 dans `step`).
+const CFL: f64 = 0.93;
+/// Vitesses d'onde |u| + c maximales a pleine charge (m/s), relevees sur les presets : pres des soupapes
+/// d'echappement et loin en aval. Un conduit chaud est maille d'autant plus gros : meme CFL, meme nombre de
+/// mailles par longueur d'onde (proportionnelle a c), et un seul sous-pas a 48 kHz pour toute la ligne.
+const WAVE_HOT: f64 = 1_400.0;
+const WAVE_COLD: f64 = 900.0;
+/// Cadence du direct pour laquelle la maille est equilibree (Hz).
+const LIVE_FS: f64 = 48_000.0;
+/// Maille d'un conduit d'echappement qui commence a `x` m de la soupape.
+fn exhaust_dx(dx: f64, x: f64) -> f64 {
+    let v = WAVE_COLD + (WAVE_HOT - WAVE_COLD) * (1.7 - x).clamp(0.0, 1.0);
+    dx.max((v / (LIVE_FS * CFL)).min(1.6 * dx))
+}
+/// Maille minimale d'un conduit court, en fraction de la maille demandee.
+const SHORT: f64 = 0.95;
 /// Nombre de pas pendant lesquels un sous-cyclage plus fin est maintenu (evite toute modulation audible).
 const HOLD: u32 = 6_000;
 
@@ -130,7 +144,7 @@ fn circle(d: f64) -> f64 { PI * 0.25 * d * d }
 fn mesh(p: &PipeSpec, total: f64, dx: f64, darcy: f64, heat: f64) -> (Vec<f64>, Vec<CellGeom>) {
     let l0: f64 = p.segments.iter().map(|s| s.0).sum();
     let sc = total / l0;
-    let n = ((total / dx).round() as usize).max(3);
+    let n = ((total / dx + 0.15) as usize).max(3); // jamais nettement plus fin que demande : la CFL en depend
     let h = total / n as f64;
     // bornes cumulees des segments
     let mut b = vec![0.0];
@@ -205,14 +219,16 @@ fn mesh(p: &PipeSpec, total: f64, dx: f64, darcy: f64, heat: f64) -> (Vec<f64>, 
 }
 
 impl Graph {
-    pub fn new(spec: &GraphSpec, dx: f64, p0: f64, t_amb: f64) -> Graph {
+    pub fn new(spec: &GraphSpec, dx: f64, p0: f64, t_amb: f64) -> Graph { Self::with_mesh(spec, &vec![dx; spec.pipes.len()], p0, t_amb) }
+    /// `dx` : maille de chaque conduit (m).
+    pub fn with_mesh(spec: &GraphSpec, dx: &[f64], p0: f64, t_amb: f64) -> Graph {
         let gam = Gam::new(spec.gamma, R_GAS);
-        // --- conduits trop courts : allonges a 3 cellules de 0,8 dx, longueur reprise aux voisins
+        // --- conduits trop courts : allonges a 3 cellules de 0,95 dx, longueur reprise aux voisins
         // de l'autre cote d'une liaison, pour garder les longueurs acoustiques des trajets.
         let raw: Vec<f64> = spec.pipes.iter().map(|p| p.segments.iter().map(|s| s.0).sum()).collect();
         let mut len = raw.clone();
-        let lmin = 3.0 * 0.8 * dx;
         for k in 0..len.len() {
+            let lmin = 3.0 * SHORT * dx[k];
             if raw[k] >= lmin { continue; }
             let deficit = lmin - raw[k];
             len[k] = lmin;
@@ -222,13 +238,13 @@ impl Graph {
                 let nb: Vec<usize> = (0..len.len())
                     .filter(|&j| j != k && if downstream { spec.pipes[j].from == node } else { spec.pipes[j].to == node })
                     .collect();
-                if !nb.is_empty() && nb.iter().all(|&j| len[j] - deficit >= 1.3 * lmin) {
+                if !nb.is_empty() && nb.iter().all(|&j| len[j] - deficit >= 1.3 * 3.0 * SHORT * dx[j]) {
                     for j in nb { len[j] -= deficit; }
                     break;
                 }
             }
         }
-        let meshes: Vec<_> = spec.pipes.iter().zip(&len).map(|(p, &l)| mesh(p, l, dx, spec.darcy, spec.heat)).collect();
+        let meshes: Vec<_> = spec.pipes.iter().zip(&len).zip(dx).map(|((p, &l), &h)| mesh(p, l, h, spec.darcy, spec.heat)).collect();
         let (mut grid, starts) = Grid::new(spec.gamma, &meshes);
         let amb = Reservoir { p: p0, t: t_amb, yb: 0.0, yf: 0.0, gam };
 
@@ -245,10 +261,10 @@ impl Graph {
                     // stabilite du couplage explicite : volume >= sections raccordees x dx
                     let mut s = 0.0;
                     for (p, m) in spec.pipes.iter().zip(&meshes) {
-                        if p.from == i { s += m.0[0]; }
-                        if p.to == i { s += m.0[m.0.len() - 1]; }
+                        if p.from == i { s += m.0[0] * m.1[0].dx; }
+                        if p.to == i { s += m.0[m.0.len() - 1] * m.1[0].dx; }
                     }
-                    let v = volume.max(s * dx);
+                    let v = volume.max(s);
                     let ha = if spec.heat > 0.0 { 25.0 * 6.0 * v.powf(2.0 / 3.0) } else { 0.0 };
                     let t = if spec.heat > 0.0 { *t_wall } else { t_amb };
                     let m = p0 * v / (R_GAS * t);
@@ -351,7 +367,7 @@ impl Graph {
         while left > 1e-3 * h0 {
             let mut h = h0.min(left);
             // garde-fou : onde brusque nee pendant le pas
-            let lim = 0.95 / self.grid.smax();
+            let lim = 0.98 / self.grid.smax();
             if h > lim { h = 0.8 / self.grid.smax(); }
             self.substep(h, h / dt);
             left -= h;
@@ -790,7 +806,8 @@ impl Network {
         // Darcy 0,028 (tube acier) + coudes reels, ~1 coude K = 0,2 par 0,5 m : 0,040
         let spec_ex = GraphSpec { gamma: 1.33, darcy: 0.040, heat: 1.6, pipes: d.pipes, nodes: d.nodes };
         let names_ex = d.names;
-        let exhaust = Graph::new(&spec_ex, dx, pa, ta);
+        let mesh_ex: Vec<f64> = links.iter().map(|l| exhaust_dx(dx, l.0.map_or(0.0, |f| dist[f]))).collect();
+        let exhaust = Graph::with_mesh(&spec_ex, &mesh_ex, pa, ta);
 
         // sondes d'echappement, triees par distance a la soupape
         let mut ex_first = vec![usize::MAX; ncyl];

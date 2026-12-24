@@ -1,0 +1,70 @@
+--- a/crates/core/src/network.rs
++++ b/crates/core/src/network.rs
+@@ -79,6 +79,12 @@
+ const K_FILTER: f64 = 3.5;
+ /// Entree d'un tube rentrant dans une chambre de silencieux ou de catalyseur (Idel'cik : 0,5 a ras, 0,8-1,0 rentrant).
+ const K_SILENCER: f64 = 0.8;
++/// Corps de silencieux : longueur / diametre equivalent (caisses de serie : 1,8 a 3).
++const BODY_ASPECT: f64 = 2.2;
++/// Fraction du volume dans chacune des deux extremites 0D.
++const BODY_END: f64 = 0.15;
++/// En dessous (L), la chambre reste un volume 0D : plus courte que ~10 mailles.
++const BODY_MIN_L: f64 = 1.0;
+ /// Papillon grand ouvert : axe et volet (plage 0,1-0,3).
+ const K_SHAFT: f64 = 0.20;
+ /// CFL visee en debut de pas (le schema est stable jusqu'a 1 ; garde-fou a 0,95 dans `step`).
+@@ -650,6 +656,24 @@
+             });
+         }
+         let nn = ex.nodes.len();
++        // corps de silencieux / catalyseur traverse par le flux : deux petits volumes d'extremite (entree, sortie)
++        // relies par un conduit 1D a la section du corps. Un volume 0D unique attenuerait sans fin les aigus ;
++        // un vrai corps a des modes axiaux (bandes passantes a c/2L) et une attenuation bornee.
++        let mut exit_of: Vec<usize> = (0..nn).collect();
++        let mut bodies: Vec<(usize, usize, f64, f64)> = Vec::new(); // (entree, sortie, longueur, diametre)
++        for (k, n) in ex.nodes.iter().enumerate() {
++            let ExNodeKind::Chamber { volume_l } = &n.kind else { continue };
++            let inlet = ex.pipes.iter().any(|p| p.to == n.id);
++            let outlet = ex.pipes.iter().any(|p| matches!(&p.from, ExSource::Node(s) if *s == n.id));
++            if !(inlet && outlet) || *volume_l < BODY_MIN_L { continue; }
++            let v = volume_l * 1e-3;
++            let len = (4.0 * BODY_ASPECT * BODY_ASPECT * v / PI).cbrt();
++            let area = (1.0 - 2.0 * BODY_END) * v / len;
++            let end = |v: f64| NodeSpec::Chamber { volume: v, k_in: K_SILENCER, t_wall: 500.0 };
++            d.nodes[k] = end(BODY_END * v);
++            exit_of[k] = d.node(end(BODY_END * v));
++            bodies.push((k, exit_of[k], len, (4.0 * area / PI).sqrt()));
++        }
+         let find = |id: &str| ex.nodes.iter().position(|n| n.id == id);
+         let mut links: Vec<(Option<usize>, usize)> = Vec::new();
+         for p in &ex.pipes {
+@@ -708,7 +732,7 @@
+         for (k, p) in ex.pipes.iter().enumerate() {
+             let to = links[k].1;
+             let (from, x0, cyl) = match (&p.from, links[k].0) {
+-                (_, Some(f)) => (f, dist[f], None),
++                (_, Some(f)) => (exit_of[f], dist[f], None),
+                 (ExSource::Cylinder(c), _) => {
+                     let tot: f64 = (0..ex.pipes.len()).filter(|&j| ex.pipes[j].from == ExSource::Cylinder(*c)).map(area_of).sum();
+                     ex_port.push((*c, area_of(k) / tot, k));
+@@ -721,6 +745,11 @@
+             d.pipe(format!("ex:pipe:{}", p.id), p.label.clone(), cyl, s);
+         }
+         // Darcy 0,028 (tube acier) + coudes reels, ~1 coude K = 0,2 par 0,5 m : 0,040
++        // ajoutes en dernier : les indices des conduits de la configuration ne bougent pas
++        for &(a, b, len, dia) in &bodies {
++            d.pipe(String::new(), String::new(), None, plain(vec![(len, dia, dia)], a, b, (500.0, 500.0)));
++        }
++        let shown = ex.pipes.len();
+         let spec_ex = GraphSpec { gamma: 1.33, darcy: 0.040, heat: 1.6, pipes: d.pipes, nodes: d.nodes };
+         let names_ex = d.names;
+         let exhaust = Graph::new(&spec_ex, dx, pa, ta);
+@@ -798,7 +827,7 @@
+         // affichage
+         let mut layout = Vec::new();
+         let mut cells = 0;
+-        for (g, names, family) in [(&intake, &names_in, "admission"), (&exhaust, &names_ex, "echappement")] {
++        for (g, names, family) in [(&intake, &names_in[..], "admission"), (&exhaust, &names_ex[..shown], "echappement")] {
+             for (p, n) in g.pipes.iter().zip(names) {
+                 layout.push(PipeView { id: n.0.clone(), label: n.1.clone(), family, start: cells, count: p.n, dx_m: p.dx, cylinder: n.2 });
+                 cells += p.n;

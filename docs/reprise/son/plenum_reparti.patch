@@ -1,0 +1,46 @@
+--- crates/core/src/network.rs	2026-12-24 14:41:50.892787100 +0100
++++ network_proto.rs	2026-12-24 14:41:50.891785000 +0100
+@@ -570,6 +570,7 @@
+         let need_box = ic.airbox_l > 0.0 || (ic.snorkel.is_some() && ic.layout == IntakeLayout::IndividualThrottles);
+         let mut mouth_pipes: Vec<(usize, String, String)> = Vec::new();
+         let mut airbox = None;
++        let mut box_at: Vec<usize> = Vec::new();
+         if need_box {
+             let v = if ic.airbox_l > 0.0 { ic.airbox_l * 1e-3 } else { (0.5 * disp).max(5e-4) };
+             let m = d.node(bell.clone());
+@@ -578,6 +579,23 @@
+                 let ds = ic.throttle_d_mm * 1e-3 * (0.5 * n_thr).max(1.0).sqrt();
+                 vec![(0.08, ds, ds)]
+             });
++            let row = |i: usize| cfg.cylinders[..i].iter().filter(|c| c.bank == cfg.cylinders[i].bank).count();
++            let nb = (0..ncyl).map(row).max().unwrap() + 1;
++            if std::env::var("PLEN").is_ok() && ic.layout == IntakeLayout::IndividualThrottles && ic.airbox_l > 0.0 && nb > 2 {
++                let pitch = 1.1 * cfg.bore_mm * 1e-3;
++                let s = v / (pitch * nb as f64);
++                let dp = (0.6 * s * 4.0 / PI).sqrt();
++                let vc = (v - 0.6 * s * pitch * (nb - 1) as f64) / nb as f64;
++                d.nodes[b] = NodeSpec::Chamber { volume: vc, k_in: 0.05, t_wall: tw_in };
++                let mut last = b;
++                box_at.push(b);
++                for k in 1..nb {
++                    let c = d.node(NodeSpec::Chamber { volume: vc, k_in: 0.0, t_wall: tw_in });
++                    d.pipe(format!("in:airbox:{k}"), format!("Boîte à air, tranche {k}"), None, plain(vec![(pitch, dp, dp)], last, c, (tw_in, tw_in)));
++                    box_at.push(c);
++                    last = c;
++                }
++            }
+             let mut p = plain(seg, m, b, (ta, ta));
+             if ic.airbox_l > 0.0 { p.k_loss = K_FILTER(); }
+             let k = d.pipe("in:snorkel".into(), "Entrée d'air".into(), None, p);
+@@ -610,8 +628,9 @@
+                 thr_pipe = Some(k);
+                 runner_from = vec![pl; ncyl];
+             }
+-            IntakeLayout::IndividualThrottles => for _ in 0..ncyl {
+-                runner_from.push(match airbox { Some(b) => b, None => d.node(bell.clone()) });
++            IntakeLayout::IndividualThrottles => for i in 0..ncyl {
++                let k = cfg.cylinders[..i].iter().filter(|c| c.bank == cfg.cylinders[i].bank).count();
++                runner_from.push(match airbox { Some(b) => box_at.get(k).copied().unwrap_or(b), None => d.node(bell.clone()) });
+             },
+         }
+         let mut runner_pipe = Vec::new();
