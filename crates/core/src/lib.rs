@@ -3,6 +3,7 @@ pub mod config;
 pub mod ports;
 pub mod kinematics;   // agent MECA
 pub mod materials;    // agent MECA
+pub mod maneuvers;
 pub mod mechanics;    // agent MECA (masses, inerties, equilibrage, frottements)
 pub mod gas;          // agent GAZ (volumes finis 1D)
 pub mod network;      // agent GAZ (graphe conduits/noeuds)
@@ -12,6 +13,7 @@ pub mod turbo;        // agent DIESEL (turbocompresseur, echangeur, EGR)
 pub mod diesel;       // agent DIESEL (rampe commune, combustion par compression, calculateur)
 pub mod combustion;   // agent THERMO (allumage commande / diesel)
 pub mod cylinder;     // agent THERMO (thermodynamique 0D)
+pub mod ecu;          // agent CONTROLE MOTEUR (ralenti, retour, coupure)
 pub mod engine;       // agent INTEGRATION
 pub mod acoustics;    // agent INTEGRATION
 pub mod dyno;         // agent INTEGRATION

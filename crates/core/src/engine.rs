@@ -7,6 +7,7 @@
 use crate::config::{EngineConfig, FuelSystem, IgnitionKind, Map2, Segment, ValveSet};
 use crate::cylinder::{CylTelemetry, CylinderModel};
 use crate::diesel::{DieselEcu, EcuIn};
+use crate::ecu::{Ecu, Sense};
 use crate::fuel::{AirPath, CylControl};
 use crate::kinematics::{Kinematics, PistonState};
 use crate::mechanics::Mechanics;
@@ -32,9 +33,12 @@ pub struct Controls {
     pub imposed_rpm: Option<f64>,
     /// Regulation de ralenti, rupteur et coupure en deceleration. Faux au banc.
     pub ecu: bool,
+    /// Banc de reglage : avance (deg avant PMH) et section d'air de ralenti imposees.
+    pub advance: Option<f64>,
+    pub idle_air: Option<f64>,
 }
 impl Default for Controls {
-    fn default() -> Self { Controls { throttle: 0.0, brake_nm: 0.0, ignition: true, starter: false, imposed_rpm: None, ecu: true } }
+    fn default() -> Self { Controls { throttle: 0.0, brake_nm: 0.0, ignition: true, starter: false, imposed_rpm: None, ecu: true, advance: None, idle_air: None } }
 }
 
 /// Evenements mecaniques du pas courant, pour le bruit de structure.
@@ -92,40 +96,28 @@ pub struct Engine {
     rpm_smooth: f64,
     /// moyenne sur le dernier tour, pour la regulation
     rpm_fast: f64,
-    rpm_prev: f64,
-    rpm_slope: f64,
-    since_start: f64,
     // calculateur
     ecu_in: u32,
     ecu_every: u32,
-    /// debit sonique a pleine section (kg/s) ; coefficient de debit appris
-    leak_flux: f64,
-    leak_k: f64,
-    idle_set: f64,
-    idle_raise: f64,
-    misfire: f64,
-    /// charge minimale au ralenti (fraction du remplissage atmospherique), apprise sur les rates
-    min_air: f64,
-    /// cycles allumes par cylindre depuis le lancement ; avance optimale moyenne
-    fired: f64,
     /// calculateur diesel : quantite, rampe, EGR (None en allumage commande)
     diesel: Option<DieselEcu>,
-    mbt: f64,
-    seen: Vec<u32>,
-    idle_int: f64,
+    /// ralenti, retour de gaz, coupure (voir ecu.rs)
+    pub ecu: Ecu,
     idle_cmd: f64,
     limiter: bool,
     overrun: bool,
     throttle: f64,
     cyl_ctl: CylControl,
-    /// plafond d'avance au ralenti (deg avant PMH) ; 99 = inactif
-    idle_advance: f64,
+    /// avance de ralenti imposee par le calculateur (deg avant PMH) ; None = carte
+    idle_spark: Option<f64>,
     /// section/regime au moment ou l'air du dernier cycle mesure est entre
     breath: Vec<[f64; 2]>,
     map: f64,
     // couples
     torque_ind: f64,
     friction: f64,
+    /// alternateur en charge, moteur libre seulement (N.m)
+    accessory: f64,
     acc_torque: f64,
     acc_angle: f64,
     acc_p: f64,
@@ -229,22 +221,6 @@ pub fn check_config(c: &EngineConfig) -> Result<(), String> {
     crate::turbo::check(c)
 }
 
-/// Rendement indique au ralenti, avance reduite comprise.
-const IDLE_EFF: f64 = 0.16;
-/// Reserve d'avance au ralenti (deg sous l'optimum) : 20-30 deg en serie. L'optimum est lui-meme tres avance au
-/// ralenti (35-45 deg, charge diluee) : l'avance reelle tombe vers 5-20 deg. En dessous de ~26 deg la charge
-/// necessaire passe sous 0,13 de remplissage, ou les residuels font rater et le regime pompe.
-const IDLE_RESERVE: f64 = 38.0;
-/// Charge minimale au ralenti (valeur de depart), en fraction du remplissage atmospherique.
-const IDLE_MIN_AIR: f64 = 0.16;
-/// Lancement : avance des premieres combustions (deg), et retard ajoute par unite de regime/consigne au-dela de
-/// 0,8. Le collecteur est encore a la pression atmospherique : a l'avance de pleine charge le regime montait a
-/// 3-4 fois le ralenti.
-const LAUNCH_ADVANCE: f64 = 0.0;
-const LAUNCH_RETARD: f64 = 80.0;
-/// Relevement maximal de la consigne quand le moteur rate a son ralenti officiel.
-const IDLE_RAISE_MAX: f64 = 0.5;
-
 /// Maille conseillee pour le direct a 48 kHz (m) : compromis entre finesse et nombre de sous-pas.
 pub fn recommended_dx(cfg: &EngineConfig) -> f64 {
     match cfg.cylinders.len() { 0..=4 => 0.020, 5..=8 => 0.025, 9..=12 => 0.030, _ => 0.035 }
@@ -266,15 +242,9 @@ impl Engine {
         let mut cyl: Vec<_> = (0..n).map(|i| CylinderModel::new(cfg, i)).collect();
         let (pa, ta) = (cfg.operating.ambient_pa, cfg.operating.ambient_k);
         for i in 0..n { cyl[i].set_state(pa, ta, vol[i], 0.0, 0.0); }
-        let vd = cfg.displacement_m3();
-        let ic = &cfg.intake;
-        let col = match (&cfg.fueling.carburetor, cfg.fueling.system) {
-            (Some(c), FuelSystem::Carburetor) => c.venturi_mm.min(ic.throttle_d_mm), _ => ic.throttle_d_mm } * 1e-3;
-        let bodies = if ic.layout == crate::config::IntakeLayout::IndividualThrottles { n as f64 } else { ic.throttle_count.max(1) as f64 };
         let rho_amb = pa / (287.0 * ta);
-        let leak_flux = 0.0404 * pa / ta.sqrt() * bodies * PI / 4.0 * col * col; // col sonique, air
-        let leak_k = 0.6;
-        let idle_cmd = (0.5 * rho_amb * vd * cfg.operating.idle_rpm / 120.0 / (leak_flux * leak_k)).clamp(1e-4, 0.35);
+        let ecu = Ecu::new(cfg, &mech);
+        let idle_cmd = ecu.leak;
         net.set_throttle(0.0);
         net.set_idle_leak(idle_cmd);
         let valve = |p: &str| mech.description().masses.iter().find(|m| m.part == p).map_or(0.04, |m| m.mass_g * 1e-3);
@@ -285,9 +255,9 @@ impl Engine {
             cfg: cfg.clone(), mech, cyl, net, ctl: Controls::default(), events: MechEvents::default(), kin,
             th: offset.clone(), offset, dt: 1.0 / fs, theta: 0.0, omega: 0.0, st, vol,
             bc: vec![CylBoundary::default(); n], flows: vec![CylFlows::default(); n], m_rec, j_const, m_valve, rho_amb,
-            steps: 0, time: 0.0, marks: [0.0; MARKS], n_marks: 0, rpm_cycle: 0.0, rpm_smooth: 0.0, rpm_fast: 0.0, rpm_prev: 0.0, rpm_slope: 0.0, since_start: 0.0,
-            ecu_in: 0, ecu_every: (ECU_PERIOD * fs).round().max(1.0) as u32, leak_flux, leak_k, idle_set: cfg.operating.idle_rpm, idle_raise: 0.0, misfire: 0.0, min_air: IDLE_MIN_AIR, fired: 0.0, mbt: 25.0, seen: vec![0; n], idle_int: 0.0, idle_cmd,
-            limiter: false, overrun: false, throttle: 0.0, cyl_ctl: CylControl { ambient_k: ta, ..Default::default() }, map: pa, idle_advance: 99.0, breath: vec![[0.0; 2]; n],
+            steps: 0, time: 0.0, marks: [0.0; MARKS], n_marks: 0, rpm_cycle: 0.0, rpm_smooth: 0.0, rpm_fast: 0.0,
+            ecu_in: 0, ecu_every: (ECU_PERIOD * fs).round().max(1.0) as u32, ecu, idle_cmd,
+            limiter: false, overrun: false, throttle: 0.0, cyl_ctl: CylControl { ambient_k: ta, ..Default::default() }, map: pa, idle_spark: None, accessory: 0.0, breath: vec![[0.0; 2]; n],
             torque_ind: 0.0, friction: 0.0, acc_torque: 0.0, acc_angle: 0.0, acc_p: 0.0, acc_n: 0.0, mean_torque: 0.0, p_cyl_mean: 2.0 * pa,
         })
     }
@@ -310,7 +280,7 @@ impl Engine {
     pub fn ambient_density(&self) -> f64 { self.rho_amb }
     pub fn load(&self) -> f64 { self.cyl_ctl.load }
     /// Consigne de ralenti en vigueur, relevement compris (tr/min).
-    pub fn idle_target(&self) -> f64 { self.cfg.operating.idle_rpm * (1.0 + self.idle_raise) }
+    pub fn idle_target(&self) -> f64 { self.ecu.target() }
     pub fn idle_air(&self) -> f64 { self.idle_cmd }
     /// Couple indique net moyen du dernier cycle (gaz + pompage), N.m.
     pub fn indicated_torque(&self) -> f64 { self.mean_torque }
@@ -319,7 +289,7 @@ impl Engine {
     /// Couple instantane au vilebrequin (gaz + inertie), avant frottement.
     pub fn instant_torque(&self) -> f64 { self.torque_ind }
     /// Couple moyen disponible a l'arbre (N.m).
-    pub fn brake_torque(&self) -> f64 { if self.rpm_smooth > 30.0 { self.mean_torque - self.friction } else { 0.0 } }
+    pub fn brake_torque(&self) -> f64 { if self.rpm_smooth > 30.0 { self.mean_torque - self.friction - self.accessory } else { 0.0 } }
     /// Tout est fini : sinon l'appelant reconstruit le moteur.
     pub fn healthy(&self) -> bool {
         self.omega.is_finite() && self.theta.is_finite() && self.cyl.iter().all(|c| c.p().is_finite() && c.t().is_finite())
@@ -330,7 +300,6 @@ impl Engine {
         self.rpm_cycle = rpm;
         self.rpm_smooth = rpm;
         self.rpm_fast = rpm;
-        self.rpm_prev = rpm;
         self.n_marks = 0;
     }
 
@@ -363,7 +332,7 @@ impl Engine {
     }
 
     /// Calculateur : regime moyen, ralenti, rupteur, coupures, frottement.
-    fn ecu(&mut self) {
+    fn control(&mut self) {
         let h = self.ecu_every as f64 * self.dt;
         let op = &self.cfg.operating;
         let inst = self.rpm();
@@ -393,8 +362,8 @@ impl Engine {
         } else {
             self.limiter = false;
             self.overrun = false;
-            self.idle_cmd = 1e-4;
-            self.idle_advance = 99.0;
+            self.idle_cmd = self.ctl.idle_air.unwrap_or(1e-4);
+            self.idle_spark = None;
         }
         let op = &self.cfg.operating;
         let leak = self.idle_cmd.clamp(1e-4, 0.4);
@@ -407,7 +376,8 @@ impl Engine {
             // carburateur : le boisseau suit la section ; injection : cartes angle-regime
             load: if self.carb { opening } else { thr.max(leak.min(0.1)) },
             ambient_k: op.ambient_k,
-            max_advance: self.idle_advance,
+            max_advance: 99.0,
+            advance: self.ctl.advance.or(self.idle_spark),
         };
         if self.carb { self.cyl_ctl.fuel = true; } // les gicleurs coulent tant que l'air passe
         self.boost_control(h, area);
@@ -423,7 +393,7 @@ impl Engine {
             // pression du collecteur, que l'alimentation observe deja : la section ne compte qu'en grand
             let itb = self.cfg.intake.layout == crate::config::IntakeLayout::IndividualThrottles;
             let gain = if itb { 0.8 } else { 0.3 };
-            let rich = if self.fired < 4.0 { 1.15 } else { 1.0 };
+            let rich = self.ecu.enrichment();
             let full = self.rho_amb * self.kin[0].swept_volume();
             for i in 0..n {
                 let b = &mut self.breath[i];
@@ -441,6 +411,7 @@ impl Engine {
         let p: f64 = (0..n).map(|i| self.net.port_state(i).0.p).sum::<f64>() / n as f64;
         self.map += (p - self.map) * (h / tau.max(0.01)).min(1.0);
         self.friction = self.mech.friction_torque(self.rpm_smooth, self.p_cyl_mean, self.map / op.ambient_pa) + self.pump_torque();
+        self.accessory = if self.diesel.is_none() && self.ctl.ecu && self.ctl.imposed_rpm.is_none() { self.ecu.accessory_torque(self.rpm_smooth) } else { 0.0 };
     }
 
     /// Couple de la pompe d'injection haute pression (diesel), N.m.
@@ -488,7 +459,7 @@ impl Engine {
 
     /// Avance d'un pas.
     pub fn step(&mut self) {
-        if self.ecu_in == 0 { self.ecu(); self.ecu_in = self.ecu_every; }
+        if self.ecu_in == 0 { self.control(); self.ecu_in = self.ecu_every; }
         self.ecu_in -= 1;
         let n = self.cyl.len();
         let dt = self.dt;
@@ -555,7 +526,7 @@ impl Engine {
             }
             let mut w = self.omega + drive / j * dt;
             // efforts resistants : ils arretent, ils n'entrainent pas
-            let dw = (self.friction + self.ctl.brake_nm.max(0.0)) / j * dt;
+            let dw = (self.friction + self.accessory + self.ctl.brake_nm.max(0.0)) / j * dt;
             w = if w > dw { w - dw } else if w < -dw { w + dw } else { 0.0 };
             self.omega = w.clamp(-50.0, 4000.0);
         }
@@ -585,110 +556,13 @@ impl Engine {
         }
     }
 
-    /// Ralenti, lancement et retour de deceleration, comme un calculateur de serie :
-    /// - pre-commande : couple de frottement + pompage a la consigne -> masse d'air -> section, a travers un
-    ///   coefficient de debit appris sur l'air reellement aspire ;
-    /// - boucle lente (PI borne) sur l'air, boucle rapide (PD) sur l'avance autour d'une reserve de couple ;
-    /// - consigne qui redescend en rampe au lever de pied, coupure d'injection levee avant le ralenti ;
-    /// - consigne relevee, de facon bornee, si le moteur rate au ralenti officiel (fort croisement).
+    /// Ralenti, lancement et retour de deceleration : voir ecu.rs.
     fn idle_control(&mut self, h: f64, closed: bool) {
-        let op = &self.cfg.operating;
-        let nominal = op.idle_rpm;
-        let n = self.cyl.len() as f64;
-        let rpm = self.rpm_cycle;
-        let free = self.ctl.imposed_rpm.is_none();
-        let slope = (self.rpm_fast - self.rpm_prev) / h;
-        self.rpm_prev = self.rpm_fast;
-        self.rpm_slope += (slope - self.rpm_slope) * (h / 0.04).min(1.0);
-
-        // cycles acheves depuis le dernier passage : rates, avance optimale, debit d'air
-        let mut air = 0.0;
-        for i in 0..self.cyl.len() {
-            let t = self.cyl[i].telemetry();
-            air += self.cyl[i].fuel.fresh_air();
-            if t.cycles == self.seen[i] { continue; }
-            self.seen[i] = t.cycles;
-            if t.fired {
-                self.fired += 1.0 / n;
-                let mbt = t.ignition_deg + t.ca50 - 8.0;
-                if mbt.is_finite() { self.mbt += (mbt.clamp(5.0, 60.0) - self.mbt) * (0.25 / n); }
-            }
-            if closed && free && !self.overrun { self.misfire += ((!t.fired) as u32 as f64 - self.misfire) * (0.05 / n); }
-        }
-        let crank = self.ctl.starter || rpm < 0.4 * nominal;
-        if crank { self.fired = 0.0; self.since_start = 0.0; } else { self.since_start += h; }
-
-        // consigne : releve si rates persistants, puis rampe au retour
-        if closed && free && !crank && !self.overrun && self.since_start > 1.5 {
-            // d'abord plus d'air (charge moins diluee, avance reduite) ; la consigne ne monte qu'en dernier recours
-            let bad = self.misfire > 0.06;
-            let fast = (self.rpm_fast / self.idle_set - 1.0).clamp(0.0, 0.5);
-            self.min_air = (self.min_air + if bad { 0.02 } else { -0.05 * fast } * h).clamp(0.10, 0.28);
-            let up = if bad && self.min_air > 0.27 { 0.10 } else { -0.005 };
-            self.idle_raise = (self.idle_raise + up * h).clamp(0.0, IDLE_RAISE_MAX);
-        }
-        let target = nominal * (1.0 + self.idle_raise);
-        if !closed || !free || self.overrun || self.fired < 10.0 { self.idle_set = rpm.clamp(target, 1.6 * target); }
-        else if rpm < 1.25 * self.idle_set { self.idle_set -= 0.3 * nominal * h; }
-        // rattrapage d'un calage : consigne provisoirement haute, puis rampe. Sinon l'emballement qui suit
-        // referme l'air, le collecteur se vide et le moteur cale a la redescente
-        if closed && free && self.fired > 10.0 && !self.overrun && self.rpm_fast < 0.80 * target {
-            self.idle_set = self.idle_set.max(1.2 * target);
-            self.idle_raise = (self.idle_raise + 0.5 * h).min(IDLE_RAISE_MAX); // ~0,2 s sous le seuil : +10 %
-        }
-        self.idle_set = self.idle_set.max(target);
-        let set = self.idle_set;
-
-        // coupure en deceleration : la reprise anticipe la chute (deux cycles d'aspiration/compression)
-        let lead = (-self.rpm_slope).max(0.0) * (2.5 * 120.0 / rpm.max(300.0)).min(0.35);
-        let resume = 1.5 * target + lead;
-        if closed && !self.carb && free && self.since_start > 2.5 {
-            if rpm > (2.2 * target).max(resume + 500.0) { self.overrun = true; } else if rpm < resume { self.overrun = false; }
-        } else { self.overrun = false; }
-
-        // pre-commande : chaleur par kg d'air x rendement indique avec reserve d'avance
-        let full = self.rho_amb * self.cfg.displacement_m3();
-        let torque = self.mech.friction_torque(set, 2.0 * op.ambient_pa, 0.5) + 0.4e5 * self.cfg.displacement_m3() / (4.0 * PI);
-        let need = (4.0 * PI * torque / (IDLE_EFF * 2.9e6)).clamp(0.10 * full, 0.6 * full);
-        // debit reel / debit sonique de la section commandee
-        let sonic = self.leak_flux * self.idle_cmd.max(1e-5);
-        if closed && !crank && self.fired > 3.0 && !self.overrun {
-            let k = air * rpm / 120.0 / sonic;
-            if k.is_finite() { self.leak_k += (k.clamp(0.1, 1.5) - self.leak_k) * (h / if self.fired < 15.0 { 0.25 } else { 1.5 }); }
-        }
-        let e = (set - self.rpm_fast) / set;
-        let em = (set - rpm) / set;
-        let running = !crank && self.fired > 1.5;
-        if free && closed && running && !self.overrun && em < 0.4 && em > -1.2 && (em > 0.0 || self.rpm_slope > -0.4 * set) {
-            let step = 0.2 * em.max(-0.4) * h;
-            // anti-emballement : pas d'integration vers une butee deja atteinte
-            if (step > 0.0 && self.idle_int < 2.0) || (step < 0.0 && self.idle_int > -0.7) { self.idle_int += step; }
-        }
-        // anti-calage : sous 0,88 fois la consigne l'air s'ouvre franchement ; au-dessus il reste doux, car il
-        // agit avec un cycle (ou un remplissage de plenum) de retard et ferait pomper le regime
-        let fall = (-self.rpm_slope / set * 0.15).clamp(-0.1, 0.6) + 5.0 * (e - 0.12).max(0.0);
-        let m = if crank { full * 0.15 } else {
-            let launch = if self.fired < 3.0 { 0.20 * full } else { 0.4 * need * (-(self.fired - 3.0) / 6.0).exp() };
-            // l'appoint de lancement disparait quand le regime atteint la consigne
-            let launch = launch * ((1.1 - rpm.max(self.rpm()) / target) / 0.4).clamp(0.0, 1.0);
-            need * (1.0 + self.idle_int + (0.6 * e).clamp(-0.3, 0.6) + if em > -1.0 { fall } else { 0.0 }).max(0.35) + launch
-        };
-        // jamais moins que la charge encore inflammable, a la consigne : l'exces de couple se reprend sur
-        // l'avance. Fermer davantage ne fait que concentrer les residuels, puis rater.
-        let floor = if self.overrun { 0.0 } else { self.min_air * full * set };
-        let cmd = ((m * set).max(floor) / 120.0 / (self.leak_flux * self.leak_k)).clamp(1e-4, 0.35);
-        self.idle_cmd += (cmd - self.idle_cmd) * (h / 0.015).min(1.0);
-
-        // avance : reserve sous l'optimum, rendue des que le regime baisse
-        self.idle_advance = if free && closed && running {
-            let d = (-self.rpm_slope / set * 14.0).clamp(-14.0, 45.0);
-            (self.mbt + (-IDLE_RESERVE + 120.0 * e + d).clamp(-65.0, 4.0)).max(-20.0)
-        } else if free && closed { LAUNCH_ADVANCE } else { 99.0 };
-        // a la montee seulement : a la redescente la boucle normale doit pouvoir rendre du couple
-        if free && closed && self.since_start < 1.5 && self.fired < 40.0 && self.rpm_slope >= 0.0 {
-            let ahead = (self.rpm_fast.max(self.rpm()) + 0.06 * self.rpm_slope.max(0.0)) / target;
-            self.idle_advance = self.idle_advance.min(LAUNCH_ADVANCE - LAUNCH_RETARD * (ahead - 0.8).max(0.0));
-        }
+        let s = Sense { h, rpm: self.rpm_cycle, rpm_fast: self.rpm_fast, closed, free: self.ctl.imposed_rpm.is_none(), starter: self.ctl.starter };
+        self.ecu.update(&s, &self.cfg, &self.mech, &self.cyl);
+        self.idle_cmd = self.ecu.leak;
+        self.idle_spark = (self.ecu.advance < 90.0).then_some(self.ecu.advance);
+        self.overrun = self.ecu.cut;
     }
 
     fn mark(&mut self) {

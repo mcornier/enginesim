@@ -4,7 +4,7 @@ use enginesim_core::acoustics::LiveSim;
 use enginesim_core::config::EngineConfig;
 use enginesim_core::dyno::{dyno_point, DynoPoint};
 use enginesim_core::engine::recommended_dx;
-use enginesim_core::presets;
+use enginesim_core::{maneuvers, presets};
 use std::collections::HashMap;
 use std::io::Write;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -24,6 +24,8 @@ enginesim <commande> <preset|fichier.json,...|all> [options]
   calibrate   ajuste les grandeurs estimées sur les performances de référence ; écrit un fichier, ne touche pas au preset
                 --out fichier.json  --generations 16  --points 12  --sigma 0.4 (0.2 pour affiner)
                 --cam-scale 1 (0.25 : cames publiées)  --lock IO,IC,levee,...   puis : node tools/applique-calage.mjs
+  idle        ralenti, retour au ralenti et calage : lâchers de gaz, coups brefs, charge, démarrage
+                --dx-mm 20,25,30,35,50 (défaut : maille conseillée)  --detail  --quick (ralenti seul)  --csv fichier
   live-bench  coût du direct (temps de calcul / temps simulé)   --seconds 2  --dx-mm auto|liste";
 
 fn main() {
@@ -42,6 +44,7 @@ fn main() {
         "trace" => trace(&cfgs[0], &opt),
         "levels" => levels(&cfgs, &opt),
         "run" => run(&cfgs, &opt),
+        "idle" => idle(&cfgs, &opt),
         "log" => log(&cfgs[0], &opt),
         "calibrate" => cfgs.iter().try_for_each(|c| calibrate::calibrate(c, &opt)),
         "live-bench" => bench(&cfgs, &opt),
@@ -287,10 +290,40 @@ fn run(cfgs: &[EngineConfig], o: &HashMap<String, String>) -> Result<(), String>
     Ok(())
 }
 
+/// Banc du calculateur : ralenti, retours, calages, sur une ou plusieurs mailles.
+fn idle(cfgs: &[EngineConfig], o: &HashMap<String, String>) -> Result<(), String> {
+    let list: Vec<f64> = o.get("dx-mm").map_or(vec![], |l| l.split(',').filter_map(|x| x.parse::<f64>().ok()).map(|x| x * 1e-3).collect());
+    let mut jobs = Vec::new();
+    for c in cfgs { if list.is_empty() { jobs.push((c, recommended_dx(c))); } else { for &d in &list { jobs.push((c, d)); } } }
+    let quick = o.contains_key("quick"); // ralenti seul
+    let res = parallel(jobs.len(), |k| if quick { maneuvers::idle(jobs[k].0, jobs[k].1).map(|x| maneuvers::Report { started: x.0, idle: x.1, idle_sd: x.2, ..Default::default() }) } else { maneuvers::report(jobs[k].0, jobs[k].1) });
+    println!("retours : regime de depart > temps jusqu'a 1,1 x ralenti (chute libre allumage coupe) / palier le plus long @ regime / mini (x ralenti)");
+    let (mut stalls, mut csv) = (0, String::from("preset;maille_mm;depart;retour_s;chute_libre_s;pose_s;palier_s;palier_rpm;mini;cale\n"));
+    let mut worst: (f64, f64, f64) = (0.0, 0.0, 9.0);
+    for ((c, dx), r) in jobs.iter().zip(res) {
+        let r = r?;
+        let op = c.operating.idle_rpm;
+        let mut l = format!("{:12} {:4.0} dem {:4.2}s ral {:5.0} s{:4.1}% [{:4.2} {:4.2}]", c.id, dx * 1e3, r.started, r.idle[0], r.idle_sd * 100.0, r.idle[1] / op, r.idle[2] / op);
+        for x in &r.releases {
+            l += &format!(" | {:5.0}>{:5.2} ({:4.2}) /{:4.2}@{:4.0} /{:4.2}{}", x.from, x.back, x.coast, x.plateau, x.plateau_rpm, x.min, if x.stalled { " CALE" } else { "" });
+            csv += &format!("{};{:.0};{:.0};{:.2};{:.2};{:.2};{:.2};{:.0};{:.3};{}\n", c.id, dx * 1e3, x.from, x.back, x.coast, x.settled, x.plateau, x.plateau_rpm, x.min, x.stalled as u32);
+            worst = (worst.0.max(if x.back.is_nan() { 9.9 } else { x.back - x.coast }), worst.1.max(x.plateau), worst.2.min(x.min));
+        }
+        l += " |";
+        for x in &r.outcomes { l += &format!(" {:4.2}{}", x.min, if x.stalled { " CALE" } else { "" }); if x.stalled && o.contains_key("detail") { l += &format!(" ({})", x.name); } }
+        stalls += r.stalls();
+        println!("{l}");
+    }
+    println!("{} cas, {stalls} calages ; pire exces sur la chute libre {:.2} s, pire palier {:.2} s, regime mini {:.2} x ralenti", jobs.len(), worst.0, worst.1, worst.2);
+    if let Some(f) = o.get("csv") { std::fs::write(f, csv).map_err(|e| e.to_string())?; }
+    Ok(())
+}
+
 /// Journal d'un demarrage : regime, depression, richesse, air de ralenti, couples.
 fn log(c: &EngineConfig, o: &HashMap<String, String>) -> Result<(), String> {
     let fs = 48_000.0;
     let mut s = LiveSim::new(c, fs, dx_of(o, c))?;
+    let blip = num(o, "blip", 0.0); // coups de gaz de 0,12 s toutes les secondes a partir de --at
     let every = (num(o, "every", 0.1) * fs) as usize;
     let (stop, thr, t_thr, t_off) = (num(o, "starter", 0.0), num(o, "throttle", 0.0), num(o, "at", 1e9), num(o, "off", 1e9));
     let mut held = true;
@@ -298,7 +331,7 @@ fn log(c: &EngineConfig, o: &HashMap<String, String>) -> Result<(), String> {
         let t = i as f64 / fs;
         if held && ((stop > 0.0 && t > stop) || (stop == 0.0 && t > 0.25 && s.engine.rpm_mean() > 0.75 * c.operating.idle_rpm) || t > 4.0) { held = false; }
         s.engine.ctl.starter = held;
-        s.engine.ctl.throttle = if t > t_thr && t < t_off { thr } else { 0.0 };
+        s.engine.ctl.throttle = if t > t_thr && t < t_off && (blip == 0.0 || (t - t_thr) % 1.02 < 0.12) { if blip > 0.0 { blip } else { thr } } else { 0.0 };
         s.sample();
         if i % every == 0 {
             let e = &s.engine;

@@ -72,9 +72,11 @@ pub struct AirPath {
 #[derive(Clone, Copy, Debug)]
 pub struct CylControl { pub ignition: bool, pub fuel: bool, pub load: f64, pub ambient_k: f64,
     /// Plafond d'avance (deg avant PMH), pour la regulation de ralenti. 99 = inactif.
-    pub max_advance: f64 }
+    pub max_advance: f64,
+    /// Avance imposee (deg avant PMH), a la place de la carte ou de l'avance automatique : ralenti, banc de reglage.
+    pub advance: Option<f64> }
 impl Default for CylControl {
-    fn default() -> Self { CylControl { ignition: true, fuel: true, load: 1.0, ambient_k: 298.0, max_advance: 99.0 } }
+    fn default() -> Self { CylControl { ignition: true, fuel: true, load: 1.0, ambient_k: 298.0, max_advance: 99.0, advance: None } }
 }
 
 // ---- film parietal (injection dans le conduit / carburateur)

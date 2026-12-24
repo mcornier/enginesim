@@ -313,13 +313,13 @@ impl CylinderModel {
         if crossed(th0, dth, 200.0) {
             let map = self.ignition_map.eval(rpm, ctl.load);
             let adv = if self.auto && !self.diesel { self.advance - self.retard } else { map };
-            let adv = if self.diesel { adv } else { adv.min(ctl.max_advance) };
+            let adv = if self.diesel { adv } else { ctl.advance.unwrap_or(adv).min(ctl.max_advance) };
             self.burn.schedule(adv.clamp(-35.0, 65.0), ctl.ignition && !self.dead);
             self.motored = None;
         }
         // La charge est connue : l'avance automatique suit la duree de flamme prevue pour ELLE. Sans cela, une
         // reprise a pleine charge garderait l'avance du ralenti (50 deg) et freinerait le moteur.
-        if self.auto && !self.diesel && crossed(th0, dth, 290.0) {
+        if self.auto && !self.diesel && ctl.advance.is_none() && crossed(th0, dth, 290.0) {
             let c = BurnCtx { dt, theta: 290.0, dtheta: dth, rpm: rpm.max(100.0), p: self.p, t: self.t, v: self.v, gamma: self.gamma,
                               m_air: self.m[0], m_fuel: self.m[2], m_burnt: self.m[1], injected: 0.0, planned: 0.0, quench: false, spray: Spray::default() };
             self.span = self.burn.half_burn(&c);
