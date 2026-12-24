@@ -83,6 +83,8 @@ const FILM_X_INJ: f64 = 0.30;
 const FILM_X_CARB: f64 = 0.45;
 /// Un corps par cylindre : conduit court et droit, moins de parois mouillees (0,2-0,35).
 const FILM_X_CARB_SHORT: f64 = 0.25;
+/// 2 temps : conduit court, clapets et carter brasse ; le reste du depot est repris a chaque tour.
+const FILM_X_CRANKCASE: f64 = 0.30;
 /// Temps d'evaporation (s) a l'arret ; diminue avec le brassage (regime).
 const FILM_TAU0: f64 = 0.25;
 /// Fraction de la chaleur latente prise au gaz (le reste vient des parois).
@@ -117,6 +119,14 @@ const NEEDLE_TAPER: f64 = 0.85;
 const NEEDLE_SEAT: f64 = 0.06;
 /// Compliance du puits d'emulsion + inertie du liquide : la depression est moyennee (s). Plage 5-30 ms.
 const WELL_TAU: f64 = 0.012;
+/// 2 temps : puits d'aiguille primaire, sans tube d'emulsion ; seule reste l'inertie du liquide (15-20 mm a 5-10 m/s).
+/// L'essence suit alors chaque bouffee ; pendant un reflux elle recule dans le puits, qui doit se remplir avant de
+/// debiter a nouveau : le dosage suit l'air net, et non la valeur efficace des oscillations du conduit.
+const WELL_TAU_PRIMARY: f64 = 0.002;
+/// Puits d'aiguille a ecran, usuel en 2 temps : il depasse dans le venturi et amplifie la depression.
+const GAIN_HOODED: f64 = 2.0;
+/// Hauteur utile du puits d'aiguille (m).
+const WELL_HEIGHT: f64 = 0.015;
 const CD_VENTURI: f64 = 0.85;
 const CD_JET: f64 = 0.78;
 /// Seuil d'amorcage : denivele de cuve + tension superficielle (Pa, amplifies).
@@ -157,6 +167,10 @@ struct Carb {
     cv: bool,
     /// boisseau commande : le papillon EST le venturi (diametres egaux, un corps par cylindre)
     slide: bool,
+    well_tau: f64,
+    /// 2 temps : volume du puits (kg) et manque a remplir (kg) ; volume nul = sans effet
+    well: f64,
+    deficit: f64,
     gain: f64,
     air_split: f64,      // debit par corps = mdot * air_split
     fuel_share: f64,     // carburant pour ce cylindre = debit d'un corps * fuel_share
@@ -269,10 +283,12 @@ impl FuelDelivery {
             let (air_split, fuel_share) = if individual { (1.0 / per_cyl, per_cyl) } else { (1.0, count / n) };
             Carb {
                 a_venturi: area(dv), a_main: area(dj), idle_ratio: di / di_nom, mean: 0.0, load: 1.0,
-                pump_dose: if cv { 0.0 } else { PUMP_CYCLES * 1.18 * vd * (n / count).max(1.0) / fuel.afr }, pump_well: 0.0,
+                pump_dose: if cv || cfg.is_two_stroke() { 0.0 } else { PUMP_CYCLES * 1.18 * vd * (n / count).max(1.0) / fuel.afr }, pump_well: 0.0,
                 dp_well: 0.0, dp_idle: 0.0, a_air: area(da), a_nozzle: area(2.2 * dj),
                 cv, slide: !cv && individual && cfg.intake.throttle_d_mm <= 1.08 * dv,
-                gain: if individual && !cv { GAIN_PLAIN } else { GAIN_DIFFUSER }, air_split, fuel_share, flow: 0.0,
+                well_tau: if cfg.is_two_stroke() { WELL_TAU_PRIMARY } else { WELL_TAU },
+                well: if cfg.is_two_stroke() { area(2.2 * dj) * WELL_HEIGHT * fuel.rho } else { 0.0 }, deficit: 0.0,
+                gain: if cfg.is_two_stroke() && !cv { GAIN_HOODED } else if individual && !cv { GAIN_PLAIN } else { GAIN_DIFFUSER }, air_split, fuel_share, flow: 0.0,
             }
         });
         FuelDelivery {
@@ -284,7 +300,7 @@ impl FuelDelivery {
             airborne: 0.0, carry: 0.0, drawn: 0.0, taken: 0.0, armed: true, passed: false, phase: -1, committed: 0.0, air_prev: 0.0, p_mean: cfg.operating.ambient_pa, p_ref: cfg.operating.ambient_pa,
             external: None, volume: vd,
             air_est: 0.6 * 1.18 * vd, trim: 1.0, lambda_target: 1.0, duty: 0.0, total: 0.0,
-            wet: if cfg.intake.layout == IntakeLayout::IndividualThrottles { FILM_X_CARB_SHORT } else { FILM_X_CARB },
+            wet: if cfg.is_two_stroke() { FILM_X_CRANKCASE } else if cfg.intake.layout == IntakeLayout::IndividualThrottles { FILM_X_CARB_SHORT } else { FILM_X_CARB },
         }
     }
 
@@ -499,8 +515,11 @@ impl FuelDelivery {
         let d = 1.0 + 0.2 * m2;
         let dp_v = air.p * (1.0 - 1.0 / (d * d * d * d.sqrt()));
         let gain = if air.mdot < 0.0 { -REVERSAL * c.gain } else { c.gain };
-        let lag = (dt / WELL_TAU).min(1.0);
-        c.dp_well += (gain * dp_v - c.dp_well) * lag;
+        let lag = (dt / c.well_tau).min(1.0);
+        let signal = gain * dp_v;
+        // puits primaire : c'est la vitesse du liquide (racine signee) qui a de l'inertie, pas la depression
+        let signal = if c.well > 0.0 { signal.signum() * signal.abs().sqrt() } else { signal };
+        c.dp_well += (signal - c.dp_well) * lag;
         let slow = (dt / MEAN_TAU).min(1.0);
         c.dp_idle += (self.p_ambient - air.p_port - c.dp_idle) * slow;
         c.mean += (air.mdot * c.air_split - c.mean) * slow;
@@ -511,7 +530,7 @@ impl FuelDelivery {
         let (dp, frac) = if c.cv {
             let full = c.gain * PULSE_FORM * (mean / (CD_VENTURI * c.a_venturi)).powi(2) / (2.0 * rho0);
             (full.max(CV_SET_PA), (full / CV_SET_PA).min(1.0).sqrt())
-        } else { (c.dp_well, slide) };
+        } else if c.well > 0.0 { (c.dp_well * c.dp_well.abs(), slide) } else { (c.dp_well, slide) };
         let needle = if c.cv || c.slide { ((frac - NEEDLE_SEAT) / (1.0 - NEEDLE_SEAT)).max(0.0).powf(NEEDLE_TAPER) } else { 1.0 };
         let suction = (dp - PRIME_PA).max(0.0);
         let cf = CD_JET * c.a_main * (2.0 * rho_f).sqrt();
@@ -523,7 +542,13 @@ impl FuelDelivery {
             let k = (cf + cae) * (cf / rho_f + cae / rho0) / (2.0 * c.a_nozzle * c.a_nozzle);
             y = suction / (1.0 + k);
         }
-        let main = cf * needle * y.sqrt();
+        let mut main = cf * needle * y.sqrt();
+        if c.well > 0.0 {
+            c.deficit = (c.deficit + cf * needle * (-dp).max(0.0).sqrt() * dt).min(c.well);
+            let fill = c.deficit.min(main * dt);
+            c.deficit -= fill;
+            main -= fill / dt;
+        }
         // ralenti + progression ; alimentes par le puits principal, ils s'effacent a mesure qu'il debite
         let dpi = c.dp_idle.max(0.0);
         let reach = 1.0 / (1.0 + (load / IDLE_REACH).powi(2));

@@ -111,6 +111,9 @@ Tout est chargé via Blob URL ; l'artefact interdit : fetch externe, alert, tél
 ## Extensions (diesel, 2 temps, suralimentation)
 Contrat : `CycleKind`, `TwoStroke`, `Turbo`, `DieselInjection`, `Identity` dans config.rs.
 - 2 temps : fenêtre globale 0..720° conservée (2 combustions par cylindre), ordres en multiples du régime.
+- 2 temps, modules `twostroke.rs` (lumières, carter 0D, transferts, balayage) et `reed.rs` (clapets, jupe, distributeur). L'admission du réseau débouche dans le carter (`Network::set_crankcase`) ; le cylindre n'échange avec le réseau que par l'échappement. Cycle : de fermeture à fermeture d'échappement. PME = couple x `cycle_rad()` / cylindrée (2π au lieu de 4π).
+- 2 temps, affichage : `lift_in` / `lift_ex` portent les sections de transferts et d'échappement en mm² (`Description.two_stroke.trace_unit`) ; sondes `cc:N` (carter) et `tr:N` (transferts) ; `DynoPoint.two_stroke` ; scalaires `scavenging_eff, trapping_eff, delivery_ratio, p_crank_bar` et champ cylindre `p_crank_bar`. Ces champs sont absents ou nuls en 4 temps.
+- 2 temps, limites : allumage commandé, carburateur, atmosphérique.
 - Turbo : la turbine est placée au nœud d'échappement `turbine_node` ; le compresseur alimente le plenum via l'échangeur.
 - Absent = comportement 4T atmosphérique strictement inchangé (bit à bit si possible).
 Travail parallèle : base commune `scratchpad/base_v2`, copie isolée par agent, fusion à trois voies

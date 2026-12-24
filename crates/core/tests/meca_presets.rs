@@ -21,6 +21,7 @@ fn presets_sains() {
         let d = describe(&c);
         assert!(d.limits.valve_float_rpm >= c.operating.limiter_rpm, "{} {}", c.id, d.limits.valve_float_rpm);
         assert!(d.alerts.iter().all(|a| a.level != "error"), "{} {:?}", c.id, d.alerts);
+        if c.is_two_stroke() { continue; } // pas de soupapes
         // soupapes alourdies : la limite chute nettement
         let m = |p: &str| d.masses.iter().find(|m| m.part == p).unwrap().mass_g;
         c.materials.intake_valve.mass_g = Some(2.0 * m("intake_valve"));

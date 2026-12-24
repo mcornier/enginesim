@@ -497,7 +497,7 @@ pub struct PipeView {
 }
 
 #[derive(Clone, Copy)]
-enum ProbeAt { Cell(bool, usize), Node(bool, usize) } // bool : cote echappement
+enum ProbeAt { Cell(bool, usize), Node(bool, usize), Crank(usize), Transfer(usize) } // bool : cote echappement
 
 #[derive(Clone, Copy)]
 struct Venturi { end: usize, area: f64, share: f64 }
@@ -524,6 +524,9 @@ pub struct Network {
     throttle: f64,
     leak: f64,
     intake_walls: Vec<(usize, f64)>,
+    /// 2 temps : l'admission debouche dans le carter (vide en 4 temps) ; etat au debouche des transferts
+    crank: Vec<CylBoundary>,
+    transfer: Vec<ProbeState>,
     /// turbo et EGR : echanges entre les deux graphes (None = atmospherique, rien n'est calcule)
     pub air: Option<AirSystem>,
     /// diesel : pas d'etranglement de l'air
@@ -681,6 +684,10 @@ impl Network {
                 mouth_pipes.push((k, format!("in:mouth:{i}"), format!("Bouche d'admission cyl {}", i + 1)));
             }
             pr.push((probe(format!("in:port:{i}"), format!("Soupape admission cyl {}", i + 1), false, "soupape", Some(i)), false, false, k));
+            if cfg.is_two_stroke() {
+                pr.push((probe(format!("cc:{i}"), format!("Carter-pompe cyl {}", i + 1), false, "carter", Some(i)), false, false, i));
+                pr.push((probe(format!("tr:{i}"), format!("Transferts cyl {}", i + 1), false, "transfert", Some(i)), false, false, i));
+            }
             runner_pipe.push(k);
         }
         // echange x1,6 : ecoulement pulse, usuellement 1,5 a 2 fois le tube en regime permanent
@@ -830,7 +837,7 @@ impl Network {
         let (mut probes, mut probe_at) = (Vec::new(), Vec::new());
         for (i, (mut info, is_ex, node, k)) in head.into_iter().enumerate() {
             info.order = i as u32;
-            probe_at.push(if node { ProbeAt::Node(is_ex, k) } else {
+            probe_at.push(if info.kind == "carter" { ProbeAt::Crank(k) } else if info.kind == "transfert" { ProbeAt::Transfer(k) } else if node { ProbeAt::Node(is_ex, k) } else {
                 let g = &(if is_ex { &exhaust } else { &intake }).pipes[k];
                 let off = match (info.kind, is_ex) {
                     ("bouche", _) => 0,
@@ -892,6 +899,8 @@ impl Network {
         let mut net = Network {
             in_bc: vec![bc; ncyl], ex_bc: vec![bc; ex_port.len()], intake, exhaust, in_end, ex_port, ex_first,
             fuel: vec![0.0; ncyl], gams: GamTable::new(), throats, probes, probe_at, outlets, outlet_end, layout, cells,
+            crank: if cfg.is_two_stroke() { vec![CylBoundary { p: pa, t: ta, gamma: 1.4, r: R_GAS, ..Default::default() }; ncyl] } else { Vec::new() },
+            transfer: if cfg.is_two_stroke() { vec![ProbeState { p: pa, t: ta, ..Default::default() }; ncyl] } else { Vec::new() },
             throttle: 1.0, leak: DEFAULT_IDLE_LEAK, intake_walls, air: None, unthrottled: cfg.ignition_kind == IgnitionKind::Compression,
         };
         if let (Some(t), Some(k), Some(o)) = (boosted, turbine, turbine_out) {
@@ -928,6 +937,11 @@ impl Network {
         if mdot_vapour > 0.0 && mdot_vapour.is_finite() { self.fuel[i] += mdot_vapour; }
     }
 
+    /// 2 temps : etat du carter i (section d'admission comprise) et au debouche de ses transferts.
+    pub fn set_crankcase(&mut self, i: usize, c: CylBoundary, transfer: ProbeState) {
+        if let (Some(a), Some(b)) = (self.crank.get_mut(i), self.transfer.get_mut(i)) { *a = c; *b = transfer; }
+    }
+
     pub fn step(&mut self, dt: f64, cyl: &[CylBoundary], out: &mut [CylFlows]) {
         for (i, f) in self.fuel.iter_mut().enumerate() {
             if *f > 0.0 {
@@ -943,7 +957,8 @@ impl Network {
                                     gam: gams.at(c.gamma, c.r.max(100.0)) };
             }
         };
-        for (c, b) in cyl.iter().zip(&mut self.in_bc) { bc(c, c.area_in, b); }
+        if self.crank.is_empty() { for (c, b) in cyl.iter().zip(&mut self.in_bc) { bc(c, c.area_in, b); } }
+        else { for (c, b) in self.crank.iter().zip(&mut self.in_bc) { bc(c, c.area_in, b); } }
         for (q, b) in self.ex_port.iter().zip(&mut self.ex_bc) { bc(&cyl[q.0], cyl[q.0].area_ex * q.1, b); }
         if let Some(a) = &mut self.air { a.step(dt, &mut self.intake, &mut self.exhaust); }
         self.intake.step(dt, &self.in_bc);
@@ -1003,7 +1018,9 @@ impl Network {
     pub fn read_probes(&self, out: &mut [ProbeState]) {
         for (o, at) in out.iter_mut().zip(&self.probe_at) {
             let side = |ex: bool| if ex { &self.exhaust } else { &self.intake };
-            *o = match *at { ProbeAt::Cell(x, i) => side(x).cell_probe(i), ProbeAt::Node(x, n) => side(x).node_probe(n) };
+            *o = match *at { ProbeAt::Cell(x, i) => side(x).cell_probe(i), ProbeAt::Node(x, n) => side(x).node_probe(n),
+                          ProbeAt::Crank(i) => { let c = &self.crank[i]; ProbeState { p: c.p, t: c.t, u: 0.0, yb: c.yb } }
+                          ProbeAt::Transfer(i) => self.transfer[i] };
         }
     }
     pub fn outlets(&self) -> &[OutletInfo] { &self.outlets }

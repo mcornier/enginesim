@@ -18,7 +18,7 @@ macro_rules! presets {
 }
 
 presets! {
-    GROUP_INLINE: "i1", GROUP_INLINE: "i2-360", GROUP_INLINE: "i2-180", GROUP_INLINE: "i2-270",
+    GROUP_INLINE: "i1", GROUP_INLINE: "i1-2t-125", GROUP_INLINE: "i2-360", GROUP_INLINE: "i2-180", GROUP_INLINE: "i2-270",
     GROUP_INLINE: "i3", GROUP_INLINE: "i4", GROUP_INLINE: "i4-cp", GROUP_INLINE: "i5", GROUP_INLINE: "i6",
     GROUP_INLINE: "i6-n52", GROUP_INLINE: "i2-f800", GROUP_INLINE: "i2-hornet750", GROUP_INLINE: "i3-tplane",
     GROUP_INLINE: "i4-cbf1000", GROUP_INLINE: "i4-cb650r", GROUP_INLINE: "i4-xj600", GROUP_INLINE: "i2-cbf500",
@@ -85,12 +85,10 @@ pub fn validate(c: &EngineConfig) -> Result<(), Vec<String>> {
         err.push("indice de banc invalide".into());
     }
 
+    if let Err(e) = crate::twostroke::check(c) { err.push(e); }
     let (iv, ev) = (&c.valvetrain.intake, &c.valvetrain.exhaust);
     // 2 temps : lumieres au lieu de soupapes.
     let four_stroke = c.cycle == CycleKind::FourStroke;
-    if !four_stroke && c.two_stroke.is_none() {
-        err.push("2 temps sans bloc two_stroke".into());
-    }
     for (what, v) in [("admission", iv), ("echappement", ev)].into_iter().filter(|_| four_stroke) {
         if v.count == 0 || v.diameter_mm <= 0.0 || v.lift_mm <= v.ref_lift_mm || v.ref_lift_mm <= 0.0 {
             err.push(format!("soupapes {what} : nombre, diametre ou levee invalide"));

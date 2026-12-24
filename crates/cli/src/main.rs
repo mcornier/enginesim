@@ -108,6 +108,8 @@ fn dyno(cfgs: &[EngineConfig], o: &HashMap<String, String>) -> Result<(), String
             println!("{:10} {:6.0} {:7.1} {:7.1} {:6.2} {:6.2} {:6.2} {:6.2} {:5.2} {:5.2} {:5.0} {:5.0} {:5.0} {:6.1} {:5.1} {:5.1} {:5.2} {:5.3} {:5.2} {:6.1} {:6.2} {:3}{}",
                 c.id, p.rpm, p.torque_nm, p.power_kw, p.imep_bar, p.fmep_bar, p.pmep_bar, p.bmep_bar, p.ve, p.lambda, p.bsfc_g_kwh.unwrap_or(0.0), p.egt_k,
                 p.pmax_bar, p.ignition_deg, p.ca50_deg.unwrap_or(f64::NAN), p.burn_deg, p.knock_margin, p.residual, p.heat_loss, p.sound_exhaust_db, p.mass_error * 100.0, p.cycles, if p.converged { "" } else { "*" });
+            if let Some(t) = &p.two_stroke { println!("           balayage {:.2}  piégeage {:.2}  taux d'admission {:.2}  remplissage {:.2}  carter {:.2} à {:.2} bar, {:.2} bar  ratés {}",
+                t.scavenging_eff, t.trapping_eff, t.delivery_ratio, t.charging_eff, t.p_crank_min_bar, t.p_crank_max_bar, t.crankcase_mep_bar, p.cylinders.iter().map(|c| c.misfires).sum::<u32>()); }
         } }
         let f = |x: Option<f64>, k: f64| x.map_or(f64::NAN, |v| v * k);
         if by.iter().flatten().any(|p| p.turbo_rpm.is_some()) {

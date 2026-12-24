@@ -33,6 +33,34 @@ pub struct Description {
     pub balance: Balance,
     pub limits: Limits,
     pub alerts: Vec<Alert>,
+    /// Lumieres et carter (2 temps seulement).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub two_stroke: Option<TwoStrokeDesc>,
+}
+
+/// Cotes de dessin d'un 2 temps (mm, mm2). Les hauteurs partent du PMB (arete basse des lumieres).
+#[derive(Clone, Debug, Serialize)]
+pub struct TwoStrokeDesc {
+    pub exhaust_port_height: f64,
+    pub exhaust_port_width: f64,
+    pub exhaust_port_area_mm2: f64,
+    pub transfer_port_height: f64,
+    pub transfer_port_width: f64,
+    pub transfer_port_area_mm2: f64,
+    /// Ouverture, deg apres PMH.
+    pub exhaust_open_deg: f64,
+    pub transfer_open_deg: f64,
+    /// Course utile (fermeture d'echappement -> PMH) et rapport de compression correspondant.
+    pub trapped_stroke: f64,
+    pub trapped_compression_ratio: f64,
+    pub crankcase_volume_bdc_cc: f64,
+    /// reed | piston_port | rotary_valve
+    pub induction: &'static str,
+    pub reed_frequency_hz: Option<f64>,
+    pub has_power_valve: bool,
+    pub oil_ratio: f64,
+    /// Les champs `lift_in` / `lift_ex` des traces sont alors des sections en mm2.
+    pub trace_unit: &'static str,
 }
 
 #[derive(Clone, Copy, Debug, Serialize)]
@@ -180,6 +208,8 @@ struct Friction {
     cam_const: f64, cam_n: f64, follower: f64, v_hydro_sqrt: f64, v_mixed: f64,
     inertial_w2: f64,
     cr: f64, stroke: f64, vd_total: f64,
+    /// 2 temps : taux d'huile, sinon negatif ; angle du cycle (rad)
+    oil: f64, cycle_rad: f64,
 }
 
 #[derive(Clone, Debug)]
@@ -301,11 +331,15 @@ fn firing(cfg: &EngineConfig) -> Firing {
     let n = cfg.cylinders.len();
     if n == 0 { return Firing { order: vec![], intervals_deg: vec![], even: true, simultaneous: false }; }
     let first = cfg.firing_deg(0);
+    let period = 720.0 / cfg.cycles_per_720();
     let mut v: Vec<(f64, usize)> = (0..n).map(|i| {
-        let mut d = (cfg.firing_deg(i) - first).rem_euclid(720.0);
-        if d > 719.5 { d = 0.0; }
+        let mut d = (cfg.firing_deg(i) - first).rem_euclid(period);
+        if d > period - 0.5 { d = 0.0; }
         (d, i)
     }).collect();
+    // 2 temps : chaque cylindre allume a chaque tour, donc deux fois dans la fenetre de 720 deg
+    if period < 720.0 { v.extend((0..n).map(|k| v[k]).collect::<Vec<_>>().into_iter().map(|(d, i)| (d + 360.0, i))); }
+    let n = v.len();
     v.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
     let intervals: Vec<f64> = (0..n).map(|k| if k + 1 < n { v[k + 1].0 - v[k].0 } else { 720.0 - v[k].0 }).collect();
     let ideal = 720.0 / n as f64;
@@ -327,6 +361,25 @@ fn curve_max(c: &[[f64; 2]], dflt: f64) -> f64 {
     if c.is_empty() { dflt } else { c.iter().map(|p| p[1]).fold(f64::MIN, f64::max) }
 }
 
+fn two_stroke_desc(cfg: &EngineConfig, kin: &Kinematics) -> Option<TwoStrokeDesc> {
+    use crate::config::Induction;
+    if !cfg.is_two_stroke() { return None; }
+    let t = cfg.two_stroke.as_ref()?;
+    let (ex, tr) = crate::twostroke::windows(kin, t);
+    let up = kin.stroke() - ex.height;
+    Some(TwoStrokeDesc {
+        exhaust_port_height: ex.height * 1e3, exhaust_port_width: t.exhaust_port_width_mm, exhaust_port_area_mm2: ex.section(ex.height, 1.0) * 1e6,
+        transfer_port_height: tr.height * 1e3, transfer_port_width: t.transfer_port_width_mm, transfer_port_area_mm2: tr.section(tr.height, 1.0) * 1e6,
+        exhaust_open_deg: 180.0 - 0.5 * t.exhaust_duration_deg, transfer_open_deg: 180.0 - 0.5 * t.transfer_duration_deg,
+        trapped_stroke: up * 1e3, trapped_compression_ratio: 1.0 + up * kin.area() / kin.clearance_volume(),
+        crankcase_volume_bdc_cc: kin.swept_volume() / (t.crankcase_compression - 1.0) * 1e6,
+        induction: match t.induction { Induction::Reed { .. } => "reed", Induction::PistonPort { .. } => "piston_port", Induction::RotaryValve { .. } => "rotary_valve" },
+        reed_frequency_hz: if let Induction::Reed { petals, width_mm, length_mm, thickness_mm, max_lift_mm } = t.induction {
+            Some(crate::reed::Reed::new(petals, width_mm, length_mm, thickness_mm, max_lift_mm).frequency_hz()) } else { None },
+        has_power_valve: !t.power_valve.is_empty(), oil_ratio: t.oil_ratio, trace_unit: "mm2",
+    })
+}
+
 impl Mechanics {
     pub fn new(cfg: &EngineConfig) -> Mechanics {
         let mut alerts = Vec::new();
@@ -340,6 +393,7 @@ impl Mechanics {
         let m_crk = material(&mp.crankshaft, "steel_forged_heavy", "crankshaft", &mut alerts);
         let m_vin = material(&mp.intake_valve, "steel_forged_light", "intake_valve", &mut alerts);
         let m_vex = material(&mp.exhaust_valve, "steel_forged_light", "exhaust_valve", &mut alerts);
+        let two = cfg.is_two_stroke();
         let diesel = cfg.ignition_kind == crate::config::IgnitionKind::Compression;
         let dk: f64 = if diesel { 1.3 } else { 1.0 }; // pressions diesel : pieces renforcees
 
@@ -350,7 +404,8 @@ impl Mechanics {
         let pin_fill = (0.55 * m_pin.section_factor * dk).clamp(0.35, 0.85);
         let pin_id = pin_od * (1.0 - pin_fill).sqrt();
 
-        let dcp = b * (0.36 + 0.17 * sb).clamp(0.44, 0.62) * dk.sqrt();
+        // 2 temps : vilebrequin assemble sur roulements, maneton plus petit
+        let dcp = b * (0.36 + 0.17 * sb).clamp(0.44, 0.62) * dk.sqrt() * if two { 0.77 } else { 1.0 };
         let dmj = 1.18 * dcp;
         let big_w = 0.25 * b;
         let small_w = 0.28 * b;
@@ -368,8 +423,9 @@ impl Mechanics {
             ramp((cfg.operating.limiter_rpm - 7000.0) / 3000.0) * ramp((b / s - 1.0) / 0.4) * ramp((b - 76.0) / 32.0)
         };
         let (k_pis, k_rod) = (1.0 - 0.24 * sport, 1.0 - 0.36 * sport);
-        let comp_h = b * (0.27 + 0.07 * sb) * dk;
-        let skirt = b * (0.20 + 0.25 * sb).clamp(0.30, 0.60);
+        // 2 temps : axe bas (segments au-dessus des lumieres), jupe qui couvre l'echappement jusqu'au PMH
+        let comp_h = if two { 0.50 * b } else { b * (0.27 + 0.07 * sb) * dk };
+        let skirt = if two { 2.0 * (1.06 * s - comp_h).max(0.15 * b) } else { b * (0.20 + 0.25 * sb).clamp(0.30, 0.60) };
         let crown_t = 0.07 * b * dk;
         // la jupe est raccourcie pour degager le vilebrequin au PMB, sans descendre sous 0,13 B
         let crank_r = Kinematics::from_dims(b, s, l, 0.0, cfg.compression_ratio).crank_radius() * 1e3;
@@ -531,7 +587,7 @@ impl Mechanics {
             let spring = (1.45 * nominal * acc_rad * om_design * om_design).min(1500.0 * v.diameter_mm / 33.0);
             (spring / ((kg + 0.45 * nominal) * acc_rad)).sqrt() * 30.0 / PI
         };
-        let float_rpm = float(&vt.intake, &dim_vin, vin_kg).min(float(&vt.exhaust, &dim_vex, vex_kg));
+        let float_rpm = if two { 1e5 } else { float(&vt.intake, &dim_vin, vin_kg).min(float(&vt.exhaust, &dim_vex, vex_kg)) };
         let (mech_rpm, limiting) = [(rod_rpm, "bielle"), (pis_rpm, "piston"), (crk_rpm, "vilebrequin"),
             (float_rpm, "soupapes")].into_iter()
             .fold((f64::MAX, "bielle"), |a, x| if x.0 < a.0 { x } else { a });
@@ -565,15 +621,17 @@ impl Mechanics {
             alerts.push(alert("warn", "rod_short", format!(
                 "Bielle courte (rapport bielle/course {:.2}) : efforts latéraux et accélérations élevés.", l / s)));
         }
-        let va = vt.intake.count as f64 * vt.intake.diameter_mm.powi(2)
-            + vt.exhaust.count as f64 * vt.exhaust.diameter_mm.powi(2);
+        let va = if two { 0.0 } else { vt.intake.count as f64 * vt.intake.diameter_mm.powi(2)
+            + vt.exhaust.count as f64 * vt.exhaust.diameter_mm.powi(2) };
         let too_wide = |c: u32, d: f64| d > b * match c { 1 => 0.58, 2 => 0.45, _ => 0.36 };
-        if va > 0.62 * b * b || too_wide(vt.intake.count, vt.intake.diameter_mm)
-            || too_wide(vt.exhaust.count, vt.exhaust.diameter_mm) {
+        if !two && (va > 0.62 * b * b || too_wide(vt.intake.count, vt.intake.diameter_mm)
+            || too_wide(vt.exhaust.count, vt.exhaust.diameter_mm)) {
             alerts.push(alert("warn", "valves_too_big",
                 format!("Soupapes trop grandes pour un alésage de {b:.0} mm : elles ne logent pas dans la chambre.")));
         }
-        if margin < 0.0 {
+        if two {
+            // pas de soupape
+        } else if margin < 0.0 {
             alerts.push(alert("error", "valve_piston", format!(
                 "Collision soupape-piston estimée au croisement (interférence {:.1} mm).", -margin)));
         } else if margin < 1.0 {
@@ -626,6 +684,8 @@ impl Mechanics {
             cr: cfg.compression_ratio,
             stroke: s * 1e-3,
             vd_total: area * s * 1e-3 * ncyl,
+            oil: if two { cfg.two_stroke.as_ref().map_or(0.02, |t| t.oil_ratio) } else { -1.0 },
+            cycle_rad: cfg.cycle_rad(),
         };
 
         let pm = |part: &'static str, p: &Part, m: &Material, kg: f64, count: u32| PartMass {
@@ -641,6 +701,7 @@ impl Mechanics {
             pm("intake_valve", &mp.intake_valve, m_vin, vin_kg, vt.intake.count * nu),
             pm("exhaust_valve", &mp.exhaust_valve, m_vex, vex_kg, vt.exhaust.count * nu),
         ];
+        if two { masses.retain(|m| !m.part.ends_with("valve")); }
         masses.push(PartMass { part: "flywheel", label: part_label("flywheel"), material: "steel_cast".into(),
             material_label: "Acier", mass_g: mp.flywheel_mass_kg * 1e3, count: 1, imposed: true });
 
@@ -685,7 +746,7 @@ impl Mechanics {
         }).collect();
 
         let desc = Description {
-            architecture: architecture(cfg),
+            architecture: if two { format!("{} 2 temps", architecture(cfg)) } else { architecture(cfg) },
             cylinder_count: cfg.cylinders.len(),
             unit_displacement_cc: area * s * 1e-3 * 1e6,
             displacement_cc: area * s * 1e-3 * 1e6 * ncyl,
@@ -718,6 +779,7 @@ impl Mechanics {
                 valve_piston_margin_mm: margin,
             },
             alerts,
+            two_stroke: two_stroke_desc(cfg, &kin0),
         };
 
         Mechanics {
@@ -785,6 +847,7 @@ impl Mechanics {
     /// `load` 0..1 (pression collecteur approchee).
     pub fn fmep(&self, rpm: f64, p_cyl_mean: f64, load: f64) -> f64 {
         let f = &self.fr;
+        if f.oil >= 0.0 { return self.fmep_two(rpm, p_cyl_mean); }
         let n = rpm.abs().max(200.0);
         let sp = 2.0 * f.stroke * n / 60.0;
         let om = n * PI / 30.0;
@@ -806,8 +869,20 @@ impl Mechanics {
         kpa * 1e3 * self.friction_scale
     }
 
+    /// 2 temps : roulements, un ou deux segments, ni distribution ni pompe a huile sous pression. Ordre de grandeur
+    /// de Blair pour les moteurs de moto sur roulements : PMF (Pa) ~ 150 x course (m) x regime (tr/min), soit
+    /// 0,8 bar a 10 000 tr/min pour 54,5 mm ; plus joints, pompe a eau et poussee des gaz. PME rapportee a un tour.
+    fn fmep_two(&self, rpm: f64, p_cyl_mean: f64) -> f64 {
+        let f = &self.fr;
+        let n = rpm.abs().max(200.0);
+        // huile : +/-5 % entre 1 et 5 %
+        let oil = (0.02 / f.oil.clamp(0.005, 0.10)).powf(0.06);
+        let drag = 0.12e5 * (1.0 + 300.0 / n) + 150.0 * f.stroke * n + 0.02 * (p_cyl_mean - self.ambient).max(0.0);
+        drag * oil * self.friction_scale
+    }
+
     /// Couple de frottement (N.m, >= 0 : a retrancher dans le sens de rotation).
     pub fn friction_torque(&self, rpm: f64, p_cyl_mean: f64, load: f64) -> f64 {
-        self.fmep(rpm, p_cyl_mean, load) * self.fr.vd_total / (4.0 * PI)
+        self.fmep(rpm, p_cyl_mean, load) * self.fr.vd_total / self.fr.cycle_rad
     }
 }

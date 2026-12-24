@@ -91,15 +91,17 @@ pub unsafe extern "C" fn dyno_point(ptr: *const u8, len: usize, rpm: f64, thrott
 }
 
 // ------------------------------------------------------------------ direct
-const SCALARS: [&str; 34] = [
+const SCALARS: [&str; 38] = [
     "cycle_deg", "rpm", "torque_nm", "power_kw", "map_bar", "lambda", "ignition_deg", "egt_k", "ve", "knock_margin", "limiter",
     "throttle", "load", "bmep_bar", "imep_bar", "pmep_bar", "fmep_bar", "pmax_bar", "residual", "fuel_cut", "injector_duty",
     "level_exhaust_db", "level_intake_db", "faults",
     // suralimentation et diesel : 0 sans objet
     "boost_bar", "boost_target_bar", "turbo_rpm", "turbine_opening", "turbine_in_bar", "turbine_in_k", "compressor_out_k",
     "injected_mg", "rail_bar", "egr",
+    // 2 temps (0 en 4 temps)
+    "scavenging_eff", "trapping_eff", "delivery_ratio", "p_crank_bar",
 ];
-const CYL: [&str; 7] = ["theta_deg", "p_bar", "t_k", "v_cm3", "lift_in_mm", "lift_ex_mm", "yb"];
+const CYL: [&str; 8] = ["theta_deg", "p_bar", "t_k", "v_cm3", "lift_in_mm", "lift_ex_mm", "yb", "p_crank_bar"];
 const PROBE: [&str; 4] = ["p_bar", "t_k", "u", "yb"];
 
 pub struct Live {
@@ -200,7 +202,7 @@ pub unsafe extern "C" fn live_state(h: *mut Live) -> *const f32 {
     let n = e.cyl.len();
     let vd = e.cfg.displacement_m3();
     let rpm = e.rpm_smooth();
-    let bar = 4.0 * PI / vd * 1e-5;
+    let bar = e.cfg.cycle_rad() / vd * 1e-5;
     let torque = e.brake_torque();
     let db = |p2: f64| 10.0 * (p2.max(1e-12) / 4e-10).log10();
     if !(l.p2[0] + l.p2[1]).is_finite() { l.p2 = [0.0; 2]; }
@@ -214,6 +216,8 @@ pub unsafe extern "C" fn live_state(h: *mut Live) -> *const f32 {
         e.net.boost_pa().map_or(0.0, |p| (p - pa) * 1e-5), ts.map_or(0.0, |s| (s.target_pa - pa) * 1e-5), ts.map_or(0.0, |s| s.rpm), ts.map_or(0.0, |s| s.opening),
         ts.map_or(0.0, |s| s.p3 * 1e-5), ts.map_or(0.0, |s| s.t3), ts.map_or(0.0, |s| s.t2),
         e.injected_mg(), e.rail_bar(), e.net.air.as_ref().and_then(|a| a.egr.as_ref()).map_or(0.0, |x| x.fraction),
+        t.two.scavenging_eff, t.two.trapping_eff, t.two.delivery_ratio,
+        if e.cfg.is_two_stroke() { e.cyl.iter().map(|c| c.under_piston(0.0)).sum::<f64>() / n as f64 * 1e-5 } else { 0.0 },
     ];
     for (o, v) in l.state.iter_mut().zip(s) { *o = if v.is_finite() { v as f32 } else { 0.0 }; }
     let rs = rpm;
@@ -221,7 +225,8 @@ pub unsafe extern "C" fn live_state(h: *mut Live) -> *const f32 {
         let c = &e.cyl[i];
         let th = e.theta_local(i);
         let m = c.species();
-        let v = [th, c.p() * 1e-5, c.t(), e.volumes()[i] * 1e6, c.intake.lift(th, rs) * 1e3, c.exhaust.lift(th, rs) * 1e3, m[1] / c.mass().max(1e-12)];
+        let (oi, oe) = c.opening_trace(th, rs);
+        let v = [th, c.p() * 1e-5, c.t(), e.volumes()[i] * 1e6, oi, oe, m[1] / c.mass().max(1e-12), c.under_piston(0.0) * 1e-5];
         for (k, x) in v.into_iter().enumerate() { l.state[l.off_cyl + i * CYL.len() + k] = x as f32; }
     }
     e.net.read_probes(&mut l.probes);

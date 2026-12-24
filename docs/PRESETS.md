@@ -366,3 +366,16 @@ Diesel suralimenté : Renault 1.5 dCi 110 (K9K 836). Recoupé : 76 x 80,5, 1461 
 - <https://www.auto-data.net/fr/renault-megane-iii-1.5-dci-110hp-fap-16729>
 - <https://www.engine-specs.net/?p=6835>
 - <https://en.wikipedia.org/wiki/Renault_K-Type_engine>
+
+## Moteur 2 temps
+
+### i1-2t-125
+
+Aprilia RS 125, moteur Rotax 122 : 54 x 54,5, 124,8 cm3, 17,6 kW à 10000 tr/min, 17,0 Nm à 9750. Recoupé par recherche web : cotes, RV 12,5, clapets, valve à l'échappement, carburateur de 28 mm, gicleur principal 128-132, bielle 110 mm, avance fixe d'environ 1,55 mm avant PMH. Les annonces de puissance varient de 16 à 21 kW selon la source et le marché. Estimé (aucune cote publiée trouvée) : diagramme 188/124°, largeurs de lumières, compression du carter, clapets, loi de la valve, toutes les cotes du pot de détente, avance au ralenti et près du rupteur, inerties.
+
+- <https://bikez.com/motorcycles/aprilia_rs_125_2009.php>
+- <https://www.totalmotorcycle.com/photos/2009models/2009-Aprilia-RS125.htm>
+- <https://cybermotorcycle.com/marques/aprilia/aprilia-2000-rs125.htm>
+- <https://thers125.blogspot.com/2026/03/aprilia-rs-125-definitive-technical.html>
+- <https://www.oro2u.com/connecting-rod-aprila-125-conrod-aprila-125-rotax-bco0350a>
+- <https://en.wikipedia.org/wiki/Aprilia_RS125>

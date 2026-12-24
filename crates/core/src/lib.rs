@@ -12,6 +12,8 @@ pub mod turbo;        // agent DIESEL (turbocompresseur, echangeur, EGR)
 pub mod diesel;       // agent DIESEL (rampe commune, combustion par compression, calculateur)
 pub mod combustion;   // agent THERMO (allumage commande / diesel)
 pub mod cylinder;     // agent THERMO (thermodynamique 0D)
+pub mod reed;         // 2 temps : clapets, jupe, distributeur rotatif
+pub use cylinder::twostroke; // 2 temps : lumieres, carter, transferts, balayage
 pub mod engine;       // agent INTEGRATION
 pub mod acoustics;    // agent INTEGRATION
 pub mod dyno;         // agent INTEGRATION

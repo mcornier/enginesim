@@ -90,6 +90,9 @@ pub struct DynoPoint {
     pub sound_exhaust_db: f64,
     pub sound_intake_db: f64,
     pub wave: Vec<f32>,
+    /// 2 temps : balayage et carter-pompe, moyennes de la mesure.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub two_stroke: Option<crate::twostroke::TwoStrokeTele>,
     // --- suralimentation et diesel (absents = null)
     /// Pression du plenum au-dessus de l'ambiante (bar), et pression visee.
     pub boost_bar: Option<f64>,
@@ -140,6 +143,20 @@ impl Bins {
 
 fn fin(x: f64) -> f64 { if x.is_finite() { x } else { 0.0 } }
 
+/// 2 temps : le balayage depend du pot deja chaud et rempli. Le moteur monte en charge jusqu'au regime demande,
+/// comme sur un banc reel ; lance d'emblee pot froid, il peut rester noye loin de l'accord.
+fn warm_up(e: &mut Engine, rpm: f64) {
+    let from = (0.55 * rpm).max(rpm.min(2500.0));
+    e.set_rpm(from);
+    let n = ((40.0 * 60.0 / rpm / e.dt()) as usize).max(1);
+    for k in 0..n {
+        e.ctl.imposed_rpm = Some(from + (rpm - from) * (1.25 * k as f64 / n as f64).min(1.0));
+        e.step();
+    }
+    e.ctl.imposed_rpm = Some(rpm);
+    e.set_rpm(rpm);
+}
+
 pub fn dyno_point(cfg: &EngineConfig, rpm: f64, throttle: f64, quality: u32) -> Result<DynoPoint, String> {
     let (dx, fs, max, avg, tol) = preset(quality);
     dyno_point_with(cfg, rpm, throttle, dx, fs, max, avg, tol)
@@ -156,13 +173,15 @@ pub fn dyno_point_with(cfg: &EngineConfig, rpm: f64, throttle: f64, dx: f64, fs:
     e.ctl.throttle = throttle;
     e.ctl.imposed_rpm = Some(rpm);
     e.set_rpm(rpm);
+    if cfg.is_two_stroke() { warm_up(&mut e, rpm); }
     e.prepare_bench();
     let boosted = e.net.turbo().is_some();
     // l'air suralimente met plus de cycles a s'etablir (arbre, echangeur, regulation)
     let (max, least) = if boosted { (max.max(60).max((3.0 * rpm / 120.0) as u32), 24.max((0.9 * rpm / 120.0) as usize)) } else { (max, 9) };
     let n = cfg.cylinders.len();
     let vd = cfg.displacement_m3();
-    let bar_per_nm = 4.0 * PI / vd * 1e-5;
+    let per720 = cfg.cycles_per_720();
+    let bar_per_nm = cfg.cycle_rad() / vd * 1e-5;
 
     // --- mise en regime : PMI et masse d'air, moyennes glissantes de 3 cycles
     let avg = avg.max((18 / n as u32).min(16));
@@ -238,8 +257,9 @@ pub fn dyno_point_with(cfg: &EngineConfig, rpm: f64, throttle: f64, dx: f64, fs:
             b[0].add(kc, c.p() * 1e-5);
             b[1].add(kc, e.volumes()[i] * 1e6);
             b[2].add(kc, c.t());
-            b[3].add(kc, c.intake.lift(th, rs) * 1e3);
-            b[4].add(kc, c.exhaust.lift(th, rs) * 1e3);
+            let (oi, oe) = c.opening_trace(th, rs);
+            b[3].add(kc, oi);
+            b[4].add(kc, oe);
             valve[i] += e.flows[i].intake.mdot;
             let t = c.telemetry();
             if t.cycles != seen[i] { seen[i] = t.cycles; tele[i].push(t); }
@@ -275,7 +295,7 @@ pub fn dyno_point_with(cfg: &EngineConfig, rpm: f64, throttle: f64, dx: f64, fs:
     let power_kw = torque_nm * rpm * PI / 30.0 * 1e-3;
     let air_valve: f64 = valve.iter().sum::<f64>() / total; // kg/s
     let fuel_cycle = mean(&all, &|t| t.fuel_delivered); // kg/cycle/cylindre
-    let fuel_kg_h = fuel_cycle * n as f64 * rpm / 120.0 * 3600.0;
+    let fuel_kg_h = fuel_cycle * n as f64 * per720 * rpm / 120.0 * 3600.0;
     let mouth = mouth / total;
     let vapour = if e.cyl[0].fuel.is_direct() { 0.0 } else { fuel_kg_h / 3600.0 };
     // la soupape voit aussi les gaz recircules, qui n'entrent pas par la bouche
@@ -283,7 +303,7 @@ pub fn dyno_point_with(cfg: &EngineConfig, rpm: f64, throttle: f64, dx: f64, fs:
     let air = air_valve - recirculated - vapour; // la soupape voit aussi la vapeur
     let (sa, sf) = (all.iter().map(|t| t.air_mass).sum::<f64>(), all.iter().map(|t| t.fuel_mass).sum::<f64>());
     let afr = e.cyl[0].fuel.fuel.afr;
-    let per_cyl = rho0 * vd / n as f64 * rpm / 120.0;
+    let per_cyl = rho0 * vd / n as f64 * per720 * rpm / 120.0;
     let share_total: f64 = tele.iter().map(|t| t.iter().map(|x| x.work_j).sum::<f64>() / t.len().max(1) as f64).sum();
 
     // --- acoustique : spectre exact de chaque orifice, micro a 1 m de la premiere sortie, a 45 deg
@@ -371,6 +391,12 @@ pub fn dyno_point_with(cfg: &EngineConfig, rpm: f64, throttle: f64, dx: f64, fs:
         mass_error: if air.abs() > 1e-9 { (mouth - air) / air } else { 0.0 },
         probes, cylinders, torque_trace: torque.finish(), orders,
         sound_exhaust_db: level(0), sound_intake_db: level(1), wave: wave.iter().map(|&x| x as f32).collect(),
+        two_stroke: cfg.is_two_stroke().then(|| crate::twostroke::TwoStrokeTele {
+            scavenging_eff: mean(&all, &|t| t.two.scavenging_eff), trapping_eff: mean(&all, &|t| t.two.trapping_eff),
+            delivery_ratio: mean(&all, &|t| t.two.delivery_ratio), charging_eff: mean(&all, &|t| t.two.charging_eff),
+            p_crank_max_bar: mean(&all, &|t| t.two.p_crank_max_bar), p_crank_min_bar: mean(&all, &|t| t.two.p_crank_min_bar),
+            crankcase_mep_bar: mean(&all, &|t| t.two.crankcase_mep_bar),
+        }),
         boost_bar: e.net.boost_pa().map(|p| (p - pa) * 1e-5), boost_target_bar: ts.map(|s| (s.target_pa - pa) * 1e-5), turbo_rpm: ts.map(|s| s.rpm),
         turbine_in_bar: ts.map(|s| s.p3 * 1e-5), turbine_in_k: ts.map(|s| s.t3), turbine_out_bar: ts.map(|s| s.p4 * 1e-5),
         compressor_out_bar: ts.map(|s| s.p2 * 1e-5), compressor_out_k: ts.map(|s| s.t2), compressor_eff: ts.map(|s| s.eta_comp), turbine_eff: ts.map(|s| s.eta_turb),

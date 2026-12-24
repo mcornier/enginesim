@@ -10,7 +10,7 @@ use crate::diesel::{DieselEcu, EcuIn};
 use crate::fuel::{AirPath, CylControl};
 use crate::kinematics::{Kinematics, PistonState};
 use crate::mechanics::Mechanics;
-use crate::network::Network;
+use crate::network::{Network, ProbeState};
 use crate::ports::{CylBoundary, CylFlows};
 use std::f64::consts::PI;
 
@@ -185,8 +185,11 @@ pub fn check_config(c: &EngineConfig) -> Result<(), String> {
         if y.bank >= c.banks.len() { return Err(format!("Le cylindre {} désigne un banc inexistant.", i + 1)); }
         range(&format!("Calage du maneton du cylindre {}", i + 1), y.crank_offset_deg, -1440.0, 1440.0, "°")?;
     }
-    check_valve("admission", &c.valvetrain.intake)?;
-    check_valve("échappement", &c.valvetrain.exhaust)?;
+    crate::twostroke::check(c)?;
+    if !c.is_two_stroke() {
+        check_valve("admission", &c.valvetrain.intake)?;
+        check_valve("échappement", &c.valvetrain.exhaust)?;
+    }
     let f = &c.fueling;
     check_map("Carte de richesse (lambda)", &f.lambda_map, 0.3, 10.0)?;
     check_map("Carte d'avance", &f.ignition_map, -60.0, 90.0)?;
@@ -359,6 +362,12 @@ impl Engine {
             fuel_delivered: mean(&|x| x.fuel_delivered), fuel_burnt: mean(&|x| x.fuel_burnt), combustion_eff: mean(&|x| x.combustion_eff),
             egt_k: mean(&|x| x.egt_k), heat_loss_j: mean(&|x| x.heat_loss_j), work_j: mean(&|x| x.work_j),
             injector_duty: mean(&|x| x.injector_duty), film_mass: mean(&|x| x.film_mass),
+            two: crate::twostroke::TwoStrokeTele {
+                scavenging_eff: mean(&|x| x.two.scavenging_eff), trapping_eff: mean(&|x| x.two.trapping_eff),
+                delivery_ratio: mean(&|x| x.two.delivery_ratio), charging_eff: mean(&|x| x.two.charging_eff),
+                p_crank_max_bar: mean(&|x| x.two.p_crank_max_bar), p_crank_min_bar: mean(&|x| x.two.p_crank_min_bar),
+                crankcase_mep_bar: mean(&|x| x.two.crankcase_mep_bar),
+            },
         }
     }
 
@@ -389,7 +398,7 @@ impl Engine {
             let hyst = (0.012 * op.limiter_rpm).clamp(80.0, 200.0);
             if rpm > op.limiter_rpm || inst > 1.03 * op.limiter_rpm { self.limiter = true; }
             else if rpm < op.limiter_rpm - hyst { self.limiter = false; }
-            if self.diesel.is_none() { self.idle_control(h, closed); }
+            if self.cfg.is_two_stroke() { self.idle_screw(h, closed); } else if self.diesel.is_none() { self.idle_control(h, closed); }
         } else {
             self.limiter = false;
             self.overrun = false;
@@ -501,6 +510,7 @@ impl Engine {
         let rpm = self.rpm_smooth;
         let pa = self.cfg.operating.ambient_pa;
         let mut ev = MechEvents::default();
+        let two = self.cfg.is_two_stroke();
 
         for i in 0..n {
             let (th, old) = (self.th[i], self.bc[i]);
@@ -515,6 +525,9 @@ impl Engine {
             } else { AirPath { mdot: 0.0, p: pa, rho: self.rho_amb, p_port: self.net.port_state(i).0.p } };
             let mv = self.cyl[i].fuel_port(dt, th, th + dth, rpm, &air, &self.cyl_ctl);
             if mv > 0.0 { self.net.add_fuel(i, mv); }
+            if let (Some(c), Some(t)) = (self.cyl[i].crankcase(), self.cyl[i].transfer_state()) {
+                self.net.set_crankcase(i, c, ProbeState { p: t.0, t: t.1, u: t.2, yb: t.3 });
+            }
         }
         self.net.step(dt, &self.bc, &mut self.flows);
 
@@ -525,16 +538,22 @@ impl Engine {
             let s1 = k.state(th + dth);
             let v1 = k.clearance_volume() + k.area() * s1.x;
             let p0 = self.cyl[i].p();
+            let u0 = self.cyl[i].under_piston(pa);
             self.cyl[i].step(dt, th, th + dth, rpm, self.vol[i], v1, &self.flows[i], &self.cyl_ctl);
             let p1 = self.cyl[i].p();
+            let u1 = self.cyl[i].under_piston(pa);
             let s0 = self.st[i];
-            tg += 0.5 * k.area() * ((p0 - pa) * s0.dx + (p1 - pa) * s1.dx);
+            tg += 0.5 * k.area() * ((p0 - u0) * s0.dx + (p1 - u1) * s1.dx);
             ti -= self.m_rec * s1.dx * s1.ddx;
             j += self.m_rec * s1.dx * s1.dx;
             ev.p_sum += p1;
             // basculement du piston au PMH : l'effort lateral change de signe
             if th < 360.0 && th + dth >= 360.0 {
                 ev.shock(0.5, 1.0 + frac(360.0, th, dth), (p1 - pa).max(0.0) * k.area() * k.crank_radius() / k.rod_length() * self.omega.abs() * 2.5e-7);
+            }
+            // 2 temps : une combustion par tour, donc un second basculement
+            if two && th < 720.0 && th + dth >= 720.0 {
+                ev.shock(0.5, 1.0 + frac(720.0, th, dth), (p1 - pa).max(0.0) * k.area() * k.crank_radius() / k.rod_length() * self.omega.abs() * 2.5e-7);
             }
             self.st[i] = s1;
             self.vol[i] = v1;
@@ -690,6 +709,38 @@ impl Engine {
             self.idle_advance = self.idle_advance.min(LAUNCH_ADVANCE - LAUNCH_RETARD * (ahead - 0.8).max(0.0));
         }
     }
+
+    /// Ralenti d'un 2 temps a carburateur : pas de calculateur. La vis de butee du boisseau est reglee une fois,
+    /// lentement, pour le regime moyen voulu (un mecanicien, pas une regulation) ; l'avance reste celle de la
+    /// courbe. L'irregularite cycle a cycle (rates par exces de residuels) n'est pas corrigee.
+    fn idle_screw(&mut self, h: f64, closed: bool) {
+        let nominal = self.cfg.operating.idle_rpm;
+        let rpm = self.rpm_cycle;
+        let n = self.cyl.len() as f64;
+        self.overrun = false;
+        self.idle_advance = 99.0;
+        for i in 0..self.cyl.len() {
+            let t = self.cyl[i].telemetry();
+            if t.cycles == self.seen[i] { continue; }
+            self.seen[i] = t.cycles;
+            if t.fired { self.fired += 1.0 / n; }
+        }
+        if self.ctl.starter || rpm < 0.4 * nominal { self.fired = 0.0; self.since_start = 0.0; } else { self.since_start += h; }
+        let slope = (rpm - self.rpm_prev) / h;
+        self.rpm_prev = rpm;
+        self.rpm_slope += (slope - self.rpm_slope) * (h / 0.4).min(1.0);
+        if closed && self.ctl.imposed_rpm.is_none() && self.since_start > 1.0 && self.rpm_slope.abs() < 0.3 * nominal {
+            let e = (1.0 - rpm / nominal).clamp(-0.5, 0.5);
+            if e.abs() > 0.05 { self.idle_int = (self.idle_int + 0.3 * e * h).clamp(-0.7, 3.0); }
+        }
+        // demarreur (starter tire) : un peu plus de gaz jusqu'aux premieres combustions regulieres
+        let choke = 1.0 + 0.8 * (-(self.fired / 25.0)).exp();
+        let base = 0.0065 * nominal / 1400.0 * (self.cfg.displacement_m3() / n) / 125e-6 * PI / 4.0 * 0.028f64.powi(2) * self.leak_bodies() / self.leak_area();
+        self.idle_cmd = (base * (1.0 + self.idle_int) * choke).clamp(1e-4, 0.35);
+    }
+    fn leak_bodies(&self) -> f64 { if self.cfg.intake.layout == crate::config::IntakeLayout::IndividualThrottles { self.cyl.len() as f64 } else { self.cfg.intake.throttle_count.max(1) as f64 } }
+    /// Section totale des venturis (m2), deduite du debit sonique.
+    fn leak_area(&self) -> f64 { self.leak_flux / (0.0404 * self.cfg.operating.ambient_pa / self.cfg.operating.ambient_k.sqrt()) }
 
     fn mark(&mut self) {
         let k = self.n_marks;

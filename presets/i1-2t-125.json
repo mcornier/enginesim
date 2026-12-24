@@ -1,0 +1,52 @@
+{
+ "id": "i1-2t-125",
+ "name": "Monocylindre 2 temps — Aprilia RS 125 (Rotax 122)",
+ "identity": {"maker": "Aprilia", "engine_code": "Rotax 122", "vehicle": "RS 125", "years": "1995-2012", "usage": "moto", "keywords": ["2 temps", "2T", "125", "clapets", "carburateur", "RAVE", "pot de détente", "SX 125", "RX 125"]},
+ "reference": {"engine": "Aprilia RS 125 (Rotax 122, 2009)", "displacement_cc": 124.8, "power_kw": 17.6, "power_rpm": 10000, "torque_nm": 17.0, "torque_rpm": 9750, "sources": ["https://bikez.com/motorcycles/aprilia_rs_125_2009.php", "https://www.totalmotorcycle.com/photos/2009models/2009-Aprilia-RS125.htm", "https://cybermotorcycle.com/marques/aprilia/aprilia-2000-rs125.htm", "https://thers125.blogspot.com/2026/03/aprilia-rs-125-definitive-technical.html", "https://www.oro2u.com/connecting-rod-aprila-125-conrod-aprila-125-rotax-bco0350a", "https://en.wikipedia.org/wiki/Aprilia_RS125"], "notes": "Sourcé : alésage x course 54 x 54,5, rapport volumétrique 12,5 (géométrique, course entière), clapets, valve à l'échappement, carburateur Dell'Orto 28, gicleur principal 128-132 en pleine puissance, bielle 110 mm, avance fixe d'environ 1,55 mm avant PMH (17,3°), 17,6 kW à 10000 tr/min et 17,0 Nm à 9750. D'autres sources annoncent 21 kW et 19 Nm, ou 16 kW pour la SX 125 ; valeurs 2009 retenues, cohérentes entre elles. Estimé, faute de cotes publiées : diagramme (échappement 188°, transferts 124°), largeurs de lumières, compression du carter, dimensions et raideur des clapets, loi de la valve, toutes les cotes du pot de détente et du silencieux, avance au ralenti et près du rupteur, inerties. Le pot est réglé pour l'accord d'origine, il n'est pas relevé sur la pièce."},
+ "cycle": "two_stroke",
+ "ignition_kind": "spark",
+ "two_stroke": {
+  "exhaust_duration_deg": 188, "transfer_duration_deg": 124, "exhaust_port_width_mm": 38, "transfer_port_width_mm": 100,
+  "flow_quality": 1.0, "crankcase_compression": 1.4, "transfer_length_mm": 65,
+  "induction": {"reed": {"petals": 6, "width_mm": 22, "length_mm": 38, "thickness_mm": 0.4, "max_lift_mm": 9}},
+  "power_valve": [[6500, 0.80], [8000, 1.0]], "oil_ratio": 0.02
+ },
+ "bore_mm": 54, "stroke_mm": 54.5, "rod_length_mm": 110, "compression_ratio": 12.5,
+ "banks": [{"name": "Cylindre", "angle_deg": 0}],
+ "cylinders": [{"bank": 0, "crank_offset_deg": 0}],
+ "intake": {
+  "layout": "individual_throttles",
+  "runner": [{"length_mm": 55, "d_in_mm": 40, "d_out_mm": 28}, {"length_mm": 45, "d_in_mm": 28, "d_out_mm": 30}, {"length_mm": 60, "d_in_mm": 32, "d_out_mm": 40}],
+  "throttle_d_mm": 28, "throttle_count": 1, "plenum_l": 0, "airbox_l": 6,
+  "snorkel": {"length_mm": 80, "d_in_mm": 40, "d_out_mm": 40}
+ },
+ "fueling": {
+  "system": "carburetor", "fuel": "sp98",
+  "lambda_map": {"rpm": [1000, 12000], "load": [0, 1], "values": [[1, 1], [1, 1]]},
+  "ignition_map": {"rpm": [1000, 2000, 10500, 12000], "load": [0, 1], "values": [[10, 17.3, 17.3, 14], [10, 17.3, 17.3, 14]]},
+  "ignition_auto": false, "spark_plugs": 1,
+  "carburetor": {"count": 1, "venturi_mm": 28, "main_jet_mm": 1.30, "idle_jet_mm": 0.36, "air_jet_mm": 0, "constant_velocity": false}
+ },
+ "exhaust": {
+  "nodes": [{"id": "sil", "label": "Entrée du silencieux", "kind": "junction"}, {"id": "o", "label": "Sortie", "kind": "outlet"}],
+  "pipes": [
+   {"id": "pot", "label": "Pot de détente", "from": {"cylinder": 0}, "to": "sil", "absorption": 0,
+    "segments": [
+     {"length_mm": 60, "d_in_mm": 36, "d_out_mm": 38},
+     {"length_mm": 215, "d_in_mm": 38, "d_out_mm": 43},
+     {"length_mm": 150, "d_in_mm": 43, "d_out_mm": 62},
+     {"length_mm": 130, "d_in_mm": 62, "d_out_mm": 100},
+     {"length_mm": 90, "d_in_mm": 100, "d_out_mm": 100},
+     {"length_mm": 210, "d_in_mm": 100, "d_out_mm": 22},
+     {"length_mm": 200, "d_in_mm": 22, "d_out_mm": 22}]},
+   {"id": "sil", "label": "Silencieux à absorption", "from": {"node": "sil"}, "to": "o", "absorption": 0.8,
+    "segments": [{"length_mm": 280, "d_in_mm": 24, "d_out_mm": 24}]}
+  ]
+ },
+ "materials": {
+  "piston": {"material": "alu_cast"}, "pin": {"material": "steel_forged_light"}, "rod": {"material": "steel_forged_light"},
+  "crankshaft": {"material": "steel_forged_heavy"}, "intake_valve": {"material": "steel_forged_light"}, "exhaust_valve": {"material": "steel_forged_light"},
+  "flywheel_mass_kg": 0.9, "flywheel_diameter_mm": 105
+ },
+ "operating": {"idle_rpm": 1400, "redline_rpm": 11000, "limiter_rpm": 11500, "extra_inertia": 0.002, "friction_scale": 1}
+}

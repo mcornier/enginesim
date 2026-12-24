@@ -16,6 +16,8 @@ use std::f64::consts::PI;
 use std::sync::OnceLock;
 
 pub use crate::fuel::CylControl;
+#[path = "twostroke.rs"]
+pub mod twostroke;
 
 // ------------------------------------------------------------------ proprietes des gaz
 const R_AIR: f64 = 287.05;
@@ -131,6 +133,8 @@ pub struct CylTelemetry {
     pub work_j: f64,         // travail indique net
     pub injector_duty: f64,
     pub film_mass: f64,      // kg
+    /// Balayage et carter-pompe (2 temps ; nul en 4 temps).
+    pub two: twostroke::TwoStrokeTele,
 }
 
 /// Cumuls depuis l'origine (J, kg) : u1 - u0 = h_in - h_out... voir `EnergyAudit::error`.
@@ -194,6 +198,8 @@ pub struct CylinderModel {
     retard: f64,
     tele: CylTelemetry,
     pub audit: EnergyAudit,
+    /// Lumieres et carter-pompe : present en 2 temps seulement.
+    two: Option<Box<twostroke::TwoState>>,
 }
 
 impl CylinderModel {
@@ -233,6 +239,7 @@ impl CylinderModel {
             acc: Acc::default(), marks: [f64::NAN; 3], curve: Vec::with_capacity(512),
             advance: 22.0, span: 0.0, span_gain: 1.0, retard: 0.0,
             tele: CylTelemetry::default(), audit: EnergyAudit::default(),
+            two: twostroke::TwoState::new(cfg, i).map(Box::new),
         }
     }
 
@@ -256,6 +263,7 @@ impl CylinderModel {
         self.u = energy(self.tab, t, &self.m).0;
         self.close_state();
         self.started = true;
+        if self.two.is_some() { self.init_two(p, t, v); }
         self.audit = EnergyAudit { u0: self.u, ..Default::default() };
     }
 
@@ -288,6 +296,7 @@ impl CylinderModel {
 
     /// Etat vu par le reseau. `theta_local` : 0 = PMH croisement, 360 = PMH combustion.
     pub fn boundary(&self, theta_local: f64, rpm: f64) -> CylBoundary {
+        if let Some(s) = &self.two { return self.boundary_two(s, theta_local); }
         let mt = self.mass();
         let i = if mt > 0.0 { 1.0 / mt } else { 0.0 };
         CylBoundary {
@@ -299,11 +308,13 @@ impl CylinderModel {
 
     /// Alimentation du conduit : vapeur a donner a `Network::add_fuel` (kg/s). A appeler avant `Network::step`.
     pub fn fuel_port(&mut self, dt: f64, theta0: f64, theta1: f64, rpm: f64, air: &AirPath, ctl: &CylControl) -> f64 {
+        if self.two.is_some() { self.inlet_two(dt, air.p_port); }
         self.fuel.port_step(dt, theta0, theta1, rpm, air, ctl)
     }
 
     pub fn step(&mut self, dt: f64, theta0: f64, theta1: f64, rpm: f64, v0: f64, v1: f64, flows: &CylFlows, ctl: &CylControl) {
         if !self.started { self.set_state(self.p, ctl.ambient_k, v0, 0.0, 0.0); }
+        if self.two.is_some() { return self.step_two(dt, theta0, theta1, rpm, v0, v1, flows, ctl); }
         self.v = v0;
         let dth = advance(theta0, theta1);
         let th0 = theta0.rem_euclid(720.0);
@@ -478,19 +489,14 @@ impl CylinderModel {
         (hc, hc * self.t * h)
     }
 
-    fn end_cycle(&mut self) {
-        let a = self.acc;
-        let info = self.burn.info();
-        let total = self.trapped[2] + if self.fuel.is_direct() { (a.direct - self.direct_ivc).max(0.0) } else { 0.0 };
-        let mt: f64 = self.trapped.iter().sum();
-        let afr = self.fuel.fuel.afr;
-        // instants de combustion d'apres la fraction reellement brulee
+    /// Angles 10, 50 et 90 % de la fraction reellement brulee.
+    fn set_marks(&mut self, burnt: f64) {
         self.marks = [f64::NAN; 3];
         for (k, f) in [0.1, 0.5, 0.9].iter().enumerate() {
-            let goal = f * a.burnt;
+            let goal = f * burnt;
             let mut prev = None;
             for &(th, b) in &self.curve {
-                if b >= goal && a.burnt > 0.0 {
+                if b >= goal && burnt > 0.0 {
                     self.marks[k] = match prev { Some((t0, b0)) => t0 + (th - t0) * (goal - b0) / f64::max(b - b0, 1e-18), None => th };
                     break;
                 }
@@ -498,6 +504,16 @@ impl CylinderModel {
             }
         }
         self.curve.clear();
+    }
+
+    fn end_cycle(&mut self) {
+        let a = self.acc;
+        let info = self.burn.info();
+        let total = self.trapped[2] + if self.fuel.is_direct() { (a.direct - self.direct_ivc).max(0.0) } else { 0.0 };
+        let mt: f64 = self.trapped.iter().sum();
+        let afr = self.fuel.fuel.afr;
+        // instants de combustion d'apres la fraction reellement brulee
+        self.set_marks(a.burnt);
         let bar = 1e-5 / self.vd;
         let lambda = if total > 1e-10 { self.trapped[0] / (total * afr) } else { 0.0 };
         self.tele = CylTelemetry {
@@ -515,6 +531,7 @@ impl CylinderModel {
             egt_k: if a.m_out > 0.0 { a.mt_out / a.m_out } else { self.t },
             heat_loss_j: a.wall, work_j: a.w_hp + a.w_lp,
             injector_duty: self.fuel.duty, film_mass: self.fuel.film_mass(),
+            two: Default::default(),
         };
         self.fuel.learn(lambda, info.fired);
         // avance automatique : CA50 vise, recul sur cliquetis
