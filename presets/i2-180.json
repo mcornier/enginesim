@@ -13,7 +13,7 @@
    "https://www.motorcyclespecs.co.za/model/kawasaki/kawasaki_er-6%2011.htm",
    "https://www.ultimatespecs.com/motorcycles-specs/kawasaki/kawasaki-er-6n-2007"
   ],
-  "notes": "Recoupé par recherche web : 83 x 60, RV 11,3, papillons 38 mm. Non recoupé (connaissance générale, à vérifier) ou estimé : puissance/couple (53 kW/8500, 64 Nm/7000), bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie."
+  "notes": "Recoupé par recherche web : 83 x 60, RV 11,3, papillons 38 mm. Non recoupé (connaissance générale, à vérifier) ou estimé : puissance/couple (53 kW/8500, 64 Nm/7000), bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie. Calages de distribution, longueurs, diamètres d'admission et d'échappement, volumes, levées, débit de soupape et frottement ajustés sur les performances publiées (voir docs/CALIBRATION.md) : plausibles, non mesurés."
  },
  "ignition_kind": "spark",
  "bore_mm": 83,

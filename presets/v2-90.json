@@ -13,7 +13,7 @@
    "https://en.wikipedia.org/wiki/Ducati_1098",
    "https://motorcyclespecs.co.za/model/ducati/ducati_1098 07.htm"
   ],
-  "notes": "Recoupé par recherche web : 104 x 64,7, soupapes 42/34, 119 kW à 9750, couple 122-123 Nm à 8000. Non recoupé (connaissance générale, à vérifier) ou estimé : bielle 124, RV 12,5, titane, intervalles 450/270 (maneton commun), bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie."
+  "notes": "Recoupé par recherche web : 104 x 64,7, soupapes 42/34, 119 kW à 9750, couple 122-123 Nm à 8000. Non recoupé (connaissance générale, à vérifier) ou estimé : bielle 124, RV 12,5, titane, intervalles 450/270 (maneton commun), bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie. Calages de distribution, longueurs, diamètres d'admission et d'échappement, volumes, levées, débit de soupape et frottement ajustés sur les performances publiées (voir docs/CALIBRATION.md) : plausibles, non mesurés."
  },
  "ignition_kind": "spark",
  "bore_mm": 104,

@@ -14,7 +14,7 @@
    "https://www.auto-data.net/en/compare?carId1=1253",
    "https://en.wikipedia.org/wiki/Alfa_Romeo_V6_engine"
   ],
-  "notes": "Recoupé par recherche web : 93 x 72,6, RV 10, 4 soupapes, ~166 kW et 275 Nm à 5000 (166). Non recoupé (connaissance générale, à vérifier) ou estimé : ordre 1-4-2-5-3-6, manetons décalés 60°, bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie. Ordre des cylindres dans la configuration = position le long du vilebrequin : numéros constructeur 1-4-2-5-3-6."
+  "notes": "Recoupé par recherche web : 93 x 72,6, RV 10, 4 soupapes, ~166 kW et 275 Nm à 5000 (166). Non recoupé (connaissance générale, à vérifier) ou estimé : ordre 1-4-2-5-3-6, manetons décalés 60°, bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie. Ordre des cylindres dans la configuration = position le long du vilebrequin : numéros constructeur 1-4-2-5-3-6. Calages de distribution, longueurs, diamètres d'admission et d'échappement, volumes, levées, débit de soupape et frottement ajustés sur les performances publiées (voir docs/CALIBRATION.md) : plausibles, non mesurés."
  },
  "ignition_kind": "spark",
  "bore_mm": 93,

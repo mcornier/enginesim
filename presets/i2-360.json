@@ -13,7 +13,7 @@
    "https://www.bikesales.com.au/editorial/details/triumph-bonneville-865-14166/",
    "https://www.triumphmotorcycles.co.uk/motorcycles/classic/bonneville-t100/specification"
   ],
-  "notes": "Recoupé par recherche web : 90 x 68, RV 9,2, vilebrequin 360°, 67 PS à 7200 tr/min et 71 Nm à 6000 (essai 2007), carburateurs Keihin CVK 36 (vendeurs de kits). Non recoupé (connaissance générale, à vérifier) ou estimé : gicleurs (principal 1,25 mm, ralenti 0,42 mm : valeurs usuelles), bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie."
+  "notes": "Recoupé par recherche web : 90 x 68, RV 9,2, vilebrequin 360°, 67 PS à 7200 tr/min et 71 Nm à 6000 (essai 2007), carburateurs Keihin CVK 36 (vendeurs de kits). Non recoupé (connaissance générale, à vérifier) ou estimé : gicleurs (principal 1,25 mm, ralenti 0,42 mm : valeurs usuelles), bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie. Calages de distribution, longueurs, diamètres d'admission et d'échappement, volumes, levées, débit de soupape et frottement ajustés sur les performances publiées (voir docs/CALIBRATION.md) : plausibles, non mesurés."
  },
  "ignition_kind": "spark",
  "bore_mm": 90,

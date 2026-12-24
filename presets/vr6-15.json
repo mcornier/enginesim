@@ -13,7 +13,7 @@
    "https://en.wikipedia.org/wiki/VR6",
    "https://www.motor-car.net/vw-engines/item/13797-vw-vr6-engine"
   ],
-  "notes": "Recoupé par recherche web : 81 x 90,3 (90,0 selon certaines sources), RV 10, désaxage 12,5 mm, ordre 1-5-3-6-2-4, 128 kW, 235-240 Nm à 4200. Non recoupé (connaissance générale, à vérifier) ou estimé : bielle 164, 2 soupapes par cylindre (39/34,3), signe du désaxage, calage : les manetons réels sont décalés de 22° (15° de V + correction du désaxage), la config donne les angles d'allumage (120° réguliers) et la cinématique avec désaxage restitue le décalage physique, bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie."
+  "notes": "Recoupé par recherche web : 81 x 90,3 (90,0 selon certaines sources), RV 10, désaxage 12,5 mm, ordre 1-5-3-6-2-4, 128 kW, 235-240 Nm à 4200. Non recoupé (connaissance générale, à vérifier) ou estimé : bielle 164, 2 soupapes par cylindre (39/34,3), signe du désaxage, calage : les manetons réels sont décalés de 22° (15° de V + correction du désaxage), la config donne les angles d'allumage (120° réguliers) et la cinématique avec désaxage restitue le décalage physique, bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie. Calages de distribution, longueurs, diamètres d'admission et d'échappement, volumes, levées, débit de soupape et frottement ajustés sur les performances publiées (voir docs/CALIBRATION.md) : plausibles, non mesurés."
  },
  "ignition_kind": "spark",
  "bore_mm": 81,

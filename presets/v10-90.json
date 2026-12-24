@@ -13,7 +13,7 @@
    "https://en.wikipedia.org/wiki/Lamborghini_V10",
    "https://www.ultimatespecs.com/car-specs/Lamborghini/160079/Lamborghini-Gallardo-50-V10.html"
   ],
-  "notes": "Recoupé par recherche web : 82,5 x 92,8, manetons décalés de 18°, 368 kW, 510 Nm à 4500, RV 11,0 (11,5 selon une source). Non recoupé (connaissance générale, à vérifier) ou estimé : ordre 1-6-5-10-2-7-3-8-4-9, lois de calage variable, bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie. Ordre des cylindres dans la configuration = position le long du vilebrequin : numéros constructeur 1-6-2-7-3-8-4-9-5-10."
+  "notes": "Recoupé par recherche web : 82,5 x 92,8, manetons décalés de 18°, 368 kW, 510 Nm à 4500, RV 11,0 (11,5 selon une source). Non recoupé (connaissance générale, à vérifier) ou estimé : ordre 1-6-5-10-2-7-3-8-4-9, lois de calage variable, bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie. Ordre des cylindres dans la configuration = position le long du vilebrequin : numéros constructeur 1-6-2-7-3-8-4-9-5-10. Calages de distribution, longueurs, diamètres d'admission et d'échappement, volumes, levées, débit de soupape et frottement ajustés sur les performances publiées (voir docs/CALIBRATION.md) : plausibles, non mesurés."
  },
  "ignition_kind": "spark",
  "bore_mm": 82.5,

@@ -13,7 +13,7 @@
    "https://cdn2.yamaha-motor.eu/prod/product-assets/2024/MT07A/Factsheets/2024-MT07A_en.pdf",
    "https://yamahamotorsports.com/models/mt-07/specs"
   ],
-  "notes": "Recoupé par recherche web : 80 x 68,6, RV 11,5, 55 kW à 9000, couple 67-68 Nm à 6500. Non recoupé (connaissance générale, à vérifier) ou estimé : vilebrequin 270° (connu), bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie."
+  "notes": "Recoupé par recherche web : 80 x 68,6, RV 11,5, 55 kW à 9000, couple 67-68 Nm à 6500. Non recoupé (connaissance générale, à vérifier) ou estimé : vilebrequin 270° (connu), bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie. Calages de distribution, longueurs, diamètres d'admission et d'échappement, volumes, levées, débit de soupape et frottement ajustés sur les performances publiées (voir docs/CALIBRATION.md) : plausibles, non mesurés."
  },
  "ignition_kind": "spark",
  "bore_mm": 80,

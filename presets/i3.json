@@ -13,7 +13,7 @@
    "https://cdn2.yamaha-motor.eu/prod/product-assets/2022/MT09/Factsheets/2022-MT09_en.pdf",
    "https://yamahamotorsports.com/models/mt-09/specs"
   ],
-  "notes": "Recoupé par recherche web : 78 x 59,1, RV 11,5 (génération 847). Non recoupé (connaissance générale, à vérifier) ou estimé : puissance 84,6 kW/10000 et couple 87,5 Nm/8500, ordre 1-2-3, bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie."
+  "notes": "Recoupé par recherche web : 78 x 59,1, RV 11,5 (génération 847). Non recoupé (connaissance générale, à vérifier) ou estimé : puissance 84,6 kW/10000 et couple 87,5 Nm/8500, ordre 1-2-3, bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie. Calages de distribution, longueurs, diamètres d'admission et d'échappement, volumes, levées, débit de soupape et frottement ajustés sur les performances publiées (voir docs/CALIBRATION.md) : plausibles, non mesurés."
  },
  "ignition_kind": "spark",
  "bore_mm": 78,

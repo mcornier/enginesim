@@ -13,7 +13,7 @@
    "https://www.autohints.com/audi-7a-23l-167hp-inline-5-cylinder-engine-396",
    "https://audi.humanspeakers.com/engines.htm"
   ],
-  "notes": "Recoupé par recherche web : 82,5 x 86,4, 20 soupapes, 125 kW à 6000 (RV donné entre 10,0 et 10,5 selon source ; couple 213-220 Nm). Non recoupé (connaissance générale, à vérifier) ou estimé : ordre 1-2-4-5-3, bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie."
+  "notes": "Recoupé par recherche web : 82,5 x 86,4, 20 soupapes, 125 kW à 6000 (RV donné entre 10,0 et 10,5 selon source ; couple 213-220 Nm). Non recoupé (connaissance générale, à vérifier) ou estimé : ordre 1-2-4-5-3, bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie. Calages de distribution, longueurs, diamètres d'admission et d'échappement, volumes, levées, débit de soupape et frottement ajustés sur les performances publiées (voir docs/CALIBRATION.md) : plausibles, non mesurés."
  },
  "ignition_kind": "spark",
  "bore_mm": 82.5,

@@ -13,7 +13,7 @@
    "https://suzukicycles.org/GSX-R-series/GSX-R1000b.shtml",
    "https://motorcyclespecs.co.za/model/suzu/suzuki_gsxr1000 05.htm"
   ],
-  "notes": "Recoupé par recherche web : 73,4 x 59, RV 12,5, soupapes titane, ~131 kW à 11000, couple 118-121 Nm à 9000. Non recoupé (connaissance générale, à vérifier) ou estimé : ordre 1-2-4-3, bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie."
+  "notes": "Recoupé par recherche web : 73,4 x 59, RV 12,5, soupapes titane, ~131 kW à 11000, couple 118-121 Nm à 9000. Non recoupé (connaissance générale, à vérifier) ou estimé : ordre 1-2-4-3, bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie. Calages de distribution, longueurs, diamètres d'admission et d'échappement, volumes, levées, débit de soupape et frottement ajustés sur les performances publiées (voir docs/CALIBRATION.md) : plausibles, non mesurés."
  },
  "ignition_kind": "spark",
  "bore_mm": 73.4,

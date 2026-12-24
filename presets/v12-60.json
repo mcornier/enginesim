@@ -14,7 +14,7 @@
    "https://www.auto-data.net/en/compare?carId1=11835",
    "https://www.evo.co.uk/mclaren/f1/17794/the-original-mclaren-f1-press-release-in-full-every-detail-of-the-incredible-v12/page/0/17"
   ],
-  "notes": "Recoupé par recherche web : 86 x 87, 6064 cm3, 461 kW à 7400-7500, 650 Nm à 5600, RV 11,0 (10,5 dans le dossier de presse McLaren). Non recoupé (connaissance générale, à vérifier) ou estimé : ordre 1-7-5-11-3-9-6-12-2-8-4-10, VANOS, bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie. Ordre des cylindres dans la configuration = position le long du vilebrequin : numéros constructeur 1-7-2-8-3-9-4-10-5-11-6-12."
+  "notes": "Recoupé par recherche web : 86 x 87, 6064 cm3, 461 kW à 7400-7500, 650 Nm à 5600, RV 11,0 (10,5 dans le dossier de presse McLaren). Non recoupé (connaissance générale, à vérifier) ou estimé : ordre 1-7-5-11-3-9-6-12-2-8-4-10, VANOS, bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie. Ordre des cylindres dans la configuration = position le long du vilebrequin : numéros constructeur 1-7-2-8-3-9-4-10-5-11-6-12. Calages de distribution, longueurs, diamètres d'admission et d'échappement, volumes, levées, débit de soupape et frottement ajustés sur les performances publiées (voir docs/CALIBRATION.md) : plausibles, non mesurés."
  },
  "ignition_kind": "spark",
  "bore_mm": 86,

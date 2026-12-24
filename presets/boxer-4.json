@@ -13,7 +13,7 @@
    "https://www.australiancar.reviews/?p=52486",
    "https://wikipedia.com/wiki/EJ25"
   ],
-  "notes": "Recoupé par recherche web : 99,5 x 79, 2457 cm3, SOHC i-AVLS, 123 kW et 229 Nm. Non recoupé (connaissance générale, à vérifier) ou estimé : RV 10, bielle 130,5, régimes 5600/4000, ordre 1-3-2-4, levée variable i-AVLS simplifiée, inégalité des collecteurs, bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie."
+  "notes": "Recoupé par recherche web : 99,5 x 79, 2457 cm3, SOHC i-AVLS, 123 kW et 229 Nm. Non recoupé (connaissance générale, à vérifier) ou estimé : RV 10, bielle 130,5, régimes 5600/4000, ordre 1-3-2-4, levée variable i-AVLS simplifiée, inégalité des collecteurs, bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie. Calages de distribution, longueurs, diamètres d'admission et d'échappement, volumes, levées, débit de soupape et frottement ajustés sur les performances publiées (voir docs/CALIBRATION.md) : plausibles, non mesurés."
  },
  "ignition_kind": "spark",
  "bore_mm": 99.5,

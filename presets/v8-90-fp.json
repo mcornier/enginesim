@@ -28,7 +28,7 @@
    "https://www.encycarpedia.com/ferrari/09-458-italia-coupe",
    "https://en.wikipedia.org/wiki/Ferrari_F136_engine"
   ],
-  "notes": "Recoupé par recherche web : 94 x 81, RV 12,5, vilebrequin plat, injection directe, 425 kW à 9000, 540 Nm à 6000. Non recoupé (connaissance générale, à vérifier) ou estimé : ordre 1-5-3-7-4-8-2-6, lois de calage variable, bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie. Ordre des cylindres dans la configuration = position le long du vilebrequin : numéros constructeur 1-5-2-6-3-7-4-8."
+  "notes": "Recoupé par recherche web : 94 x 81, RV 12,5, vilebrequin plat, injection directe, 425 kW à 9000, 540 Nm à 6000. Non recoupé (connaissance générale, à vérifier) ou estimé : ordre 1-5-3-7-4-8-2-6, lois de calage variable, bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie. Ordre des cylindres dans la configuration = position le long du vilebrequin : numéros constructeur 1-5-2-6-3-7-4-8. Calages de distribution, longueurs, diamètres d'admission et d'échappement, volumes, levées, débit de soupape et frottement ajustés sur les performances publiées (voir docs/CALIBRATION.md) : plausibles, non mesurés."
  },
  "ignition_kind": "spark",
  "bore_mm": 94,

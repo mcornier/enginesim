@@ -14,7 +14,7 @@
    "https://www.ultimatespecs.com/car-specs/Renault/M1056/30",
    "https://en.wikipedia.org/wiki/PRV_V6"
   ],
-  "notes": "Recoupé par recherche web : 88 x 73, 2664 cm3, RV 8,65, carburateur Solex, 96 kW (131 PS) à 5500, 203 Nm à 2500. Non recoupé (connaissance générale, à vérifier) ou estimé : ordre 1-6-3-5-2-4 (90/150), 2 soupapes par cylindre, venturi et gicleurs ÉQUIVALENTS (un seul corps représentant le montage Solex), bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie. Ordre des cylindres dans la configuration = position le long du vilebrequin : numéros constructeur 1-4-2-5-3-6."
+  "notes": "Recoupé par recherche web : 88 x 73, 2664 cm3, RV 8,65, carburateur Solex, 96 kW (131 PS) à 5500, 203 Nm à 2500. Non recoupé (connaissance générale, à vérifier) ou estimé : ordre 1-6-3-5-2-4 (90/150), 2 soupapes par cylindre, venturi et gicleurs ÉQUIVALENTS (un seul corps représentant le montage Solex), bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie. Ordre des cylindres dans la configuration = position le long du vilebrequin : numéros constructeur 1-4-2-5-3-6. Calages de distribution, longueurs, diamètres d'admission et d'échappement, volumes, levées, débit de soupape et frottement ajustés sur les performances publiées (voir docs/CALIBRATION.md) : plausibles, non mesurés."
  },
  "ignition_kind": "spark",
  "bore_mm": 88,

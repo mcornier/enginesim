@@ -13,7 +13,7 @@
    "https://en.wikipedia.org/wiki/KTM_1290_Super_Duke_R",
    "https://www.ktm.com/en-au/models/naked-bike/2023-ktm-1290-superduker/technical-specifications.html"
   ],
-  "notes": "Recoupé par recherche web : 108 x 71, RV 13,2 (2014-2016 ; 13,6 ensuite), soupape d'admission titane (39 g), 130-132 kW, 140-144 Nm. Non recoupé (connaissance générale, à vérifier) ou estimé : régimes 8870 et 6500, maneton commun (intervalles 285/435), bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie."
+  "notes": "Recoupé par recherche web : 108 x 71, RV 13,2 (2014-2016 ; 13,6 ensuite), soupape d'admission titane (39 g), 130-132 kW, 140-144 Nm. Non recoupé (connaissance générale, à vérifier) ou estimé : régimes 8870 et 6500, maneton commun (intervalles 285/435), bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie. Calages de distribution, longueurs, diamètres d'admission et d'échappement, volumes, levées, débit de soupape et frottement ajustés sur les performances publiées (voir docs/CALIBRATION.md) : plausibles, non mesurés."
  },
  "ignition_kind": "spark",
  "bore_mm": 108,

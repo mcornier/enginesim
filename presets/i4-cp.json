@@ -13,7 +13,7 @@
    "https://global.yamaha-motor.com/news/2008/0909/yzf-r1.html",
    "https://en.wikipedia.org/wiki/Yamaha_YZF-R1"
   ],
-  "notes": "Recoupé par recherche web : 78 x 52,2, RV 12,7, 133,9 kW à 12500, 115,5 Nm à 10000, vilebrequin crossplane. Non recoupé (connaissance générale, à vérifier) ou estimé : bielles titane, ordre 1-3-2-4 (270-180-90-180), admission à longueur variable YCC-I non modélisée (longueur moyenne), bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie."
+  "notes": "Recoupé par recherche web : 78 x 52,2, RV 12,7, 133,9 kW à 12500, 115,5 Nm à 10000, vilebrequin crossplane. Non recoupé (connaissance générale, à vérifier) ou estimé : bielles titane, ordre 1-3-2-4 (270-180-90-180), admission à longueur variable YCC-I non modélisée (longueur moyenne), bielle, diamètres/levées de soupapes, calage de distribution, longueurs et diamètres d'admission et d'échappement, volumes de silencieux, cartographies, matériaux non cités, volant et inertie. Calages de distribution, longueurs, diamètres d'admission et d'échappement, volumes, levées, débit de soupape et frottement ajustés sur les performances publiées (voir docs/CALIBRATION.md) : plausibles, non mesurés."
  },
  "ignition_kind": "spark",
  "bore_mm": 78,
